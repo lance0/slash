@@ -4,9 +4,7 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
-use crate::speed::{
-    AGAIN, CONSECUTIVE, CONSECUTIVE_LIMIT, CONTROL, HEADROOM, IDEAL, IPNET, LIMIT, ROUNDS, SLASH,
-};
+use crate::speed::{self, AGAIN, CONTROL, HEADROOM, IDEAL, IPNET, ROUNDS, SLASH};
 
 /// The function alignments of the three builds: 16, 32 and 64 bytes.
 const BUILDS: [&str; 3] = ["4", "5", "6"];
@@ -273,13 +271,7 @@ impl Build {
             ..
         } in &self.cells
         {
-            let expected = if role == "deciding" {
-                Some(LIMIT)
-            } else if name.contains(CONSECUTIVE) {
-                Some(CONSECUTIVE_LIMIT)
-            } else {
-                None
-            };
+            let expected = speed::limit(name, role);
             if *limit != expected {
                 return Err(format!(
                     "{name}: the limit is {limit:?} and not {expected:?}"
@@ -516,6 +508,7 @@ fn print_cell(cells: &[&Cell], samples: &[Sample]) -> Result<Option<Verdict>, St
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::speed::{DECIDING, EXCEPTION, LIMIT};
 
     /// A noise bar of 3%: the layout control moved by 2%.
     fn builds(slash: [f64; 3]) -> [Measured; 3] {
@@ -529,8 +522,8 @@ mod tests {
 
     #[test]
     fn passes_only_within_the_limit_in_every_build() {
-        assert_eq!(judge(LIMIT, &builds([0.9, 1.0, 1.2])), Verdict::Pass);
-        assert_ne!(judge(LIMIT, &builds([0.9, 1.0, 1.201])), Verdict::Pass);
+        assert_eq!(judge(LIMIT, &builds([0.9, 1.0, 1.15])), Verdict::Pass);
+        assert_ne!(judge(LIMIT, &builds([0.9, 1.0, 1.151])), Verdict::Pass);
         // Ten times faster, and not quite.
         assert_eq!(judge(0.1, &builds([0.1, 0.03, 0.05])), Verdict::Pass);
         assert_ne!(judge(0.1, &builds([0.101, 0.03, 0.05])), Verdict::Pass);
@@ -538,7 +531,7 @@ mod tests {
 
     #[test]
     fn fails_only_past_the_noise_bar_in_every_build() {
-        assert_eq!(judge(LIMIT, &builds([1.24, 1.3, 1.25])), Verdict::Fail);
+        assert_eq!(judge(LIMIT, &builds([1.19, 1.3, 1.2])), Verdict::Fail);
         assert_eq!(judge(0.1, &builds([0.104, 0.2, 0.2])), Verdict::Fail);
     }
 
@@ -546,7 +539,7 @@ mod tests {
     fn is_inconclusive_when_builds_disagree_or_noise_could_explain_it() {
         // Past the limit in every build, but in one by less than 3%.
         assert_eq!(
-            judge(LIMIT, &builds([1.23, 1.3, 1.3])),
+            judge(LIMIT, &builds([1.18, 1.3, 1.3])),
             Verdict::Inconclusive
         );
         assert_eq!(
@@ -557,7 +550,7 @@ mod tests {
 
     #[test]
     fn is_invalid_with_fewer_than_three_valid_builds() {
-        for slash in [[1.0; 3], [1.5; 3], [1.0, 1.21, 1.5]] {
+        for slash in [[1.0; 3], [1.5; 3], [1.0, 1.16, 1.5]] {
             let mut builds = builds(slash);
             builds[1].valid = false;
             assert_eq!(judge(LIMIT, &builds), Verdict::Invalid);
@@ -634,7 +627,8 @@ mod tests {
             let (name, role, limit) = match cell {
                 0 => ("consecutive".into(), "required", "0.1"),
                 1 => ("other".into(), "required", "-"),
-                _ => (format!("cell {cell}"), "deciding", "1.2"),
+                2 | 3 => (EXCEPTION.0[cell - 2].into(), DECIDING, "1.2"),
+                _ => (format!("cell {cell}"), DECIDING, "1.15"),
             };
             for arm in [IPNET, CONTROL, SLASH, AGAIN] {
                 cells += &format!("{name}\t{role}\t{limit}\t10\t20\t{arm}\t3\t1\t2\t5\t4\n");
@@ -657,7 +651,8 @@ mod tests {
         let builds = parse_all(&files(), BINARIES).unwrap();
         assert_eq!(builds[2].cells.len(), 34);
         assert_eq!(builds[2].cells[0].median(SLASH), Some(3.0));
-        assert_eq!(builds[2].cells[2].limit, Some(LIMIT));
+        assert_eq!(builds[2].cells[2].limit, Some(EXCEPTION.1));
+        assert_eq!(builds[2].cells[4].limit, Some(LIMIT));
     }
 
     #[test]
@@ -674,16 +669,29 @@ mod tests {
     fn refuses_an_arm_that_is_there_twice() {
         let twice = |file: &str| {
             file.replace(
-                "cell 7\tdeciding\t1.2\t10\t20\tipnet again",
-                "cell 7\tdeciding\t1.2\t10\t20\tslash",
+                "cell 7\tdeciding\t1.15\t10\t20\tipnet again",
+                "cell 7\tdeciding\t1.15\t10\t20\tslash",
             )
         };
         assert!(error(twice).contains("slash is there twice"));
     }
 
     #[test]
+    fn refuses_the_exception_on_any_other_cell_and_the_usual_limit_on_it() {
+        for (name, limit, wrong) in [
+            ("cell 7", "1.15", "1.2"),
+            (EXCEPTION.0[0], "1.2", "1.15"),
+            (EXCEPTION.0[1], "1.2", "1.15"),
+        ] {
+            let line = |limit| format!("{name}\t{DECIDING}\t{limit}\t");
+            let error = error(|file| file.replace(&line(limit), &line(wrong)));
+            assert!(error.contains(&format!("{name}: the limit is")), "{error}");
+        }
+    }
+
+    #[test]
     fn refuses_other_limits_windows_and_rounds() {
-        let cell = "cell 7\tdeciding\t1.2\t10\t20";
+        let cell = "cell 7\tdeciding\t1.15\t10\t20";
         let slash = &format!("{cell}\tslash\t3\t1\t2\t5\t4");
         // The whole cell has another limit, and then none.
         assert!(
@@ -693,8 +701,8 @@ mod tests {
         // One arm differs from the others.
         for other in [
             "cell 7\tdeciding\t1.5\t10\t20\tslash\t3\t1\t2\t5\t4",
-            "cell 7\tdeciding\t1.2\t11\t20\tslash\t3\t1\t2\t5\t4",
-            "cell 7\tdeciding\t1.2\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
+            "cell 7\tdeciding\t1.15\t11\t20\tslash\t3\t1\t2\t5\t4",
+            "cell 7\tdeciding\t1.15\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
         ] {
             assert!(error(|file| file.replace(slash, other)).contains("did not run like"));
         }

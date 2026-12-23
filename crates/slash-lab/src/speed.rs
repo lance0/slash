@@ -21,11 +21,31 @@ use crate::routes::{self, Public, Random};
 use crate::spread::FX;
 
 /// Gate G4: slash's time over `ipnet`'s, at most.
-pub const LIMIT: f64 = 1.2;
-/// The same for consecutive IPv6 /64s, where slash has to be 10 times faster.
-pub const CONSECUTIVE_LIMIT: f64 = 0.1;
+pub const LIMIT: f64 = 1.15;
+/// The cells with a limit of their own, and that limit. Two runs that don't count put them on
+/// the 15% line. Design section 6 lists this as the only exception.
+pub const EXCEPTION: ([&str; 2], f64) = (
+    [
+        "200k IPv6 prefixes, scattered, 4-byte value, Fx, hit",
+        "200k IPv6 prefixes, scattered, 128-byte value, Fx, hit",
+    ],
+    1.2,
+);
+/// The limit for consecutive IPv6 /64s, where slash has to be 10 times faster.
+const CONSECUTIVE_LIMIT: f64 = 0.1;
 /// Where the keys of that cell come from. No other cell has this source.
-pub const CONSECUTIVE: &str = "consecutive";
+const CONSECUTIVE: &str = "consecutive";
+
+/// The G4 limit of a cell, if it has one.
+pub fn limit(cell: &str, role: &str) -> Option<f64> {
+    if EXCEPTION.0.contains(&cell) {
+        Some(EXCEPTION.1)
+    } else if cell.contains(CONSECUTIVE) {
+        Some(CONSECUTIVE_LIMIT)
+    } else {
+        (role == DECIDING).then_some(LIMIT)
+    }
+}
 
 /// Every cell gets at least the first number of rounds. A quick one goes on for `ENOUGH`, or
 /// to the second number.
@@ -553,23 +573,22 @@ fn std_map<'a, K: Hash + Eq + Copy, const SHIFTED: bool>(
     })
 }
 
-/// One line of the report: what was done, its role in design section 6, and its G4 limit.
+/// One line of the report: what was done, and its role in design section 6.
 struct Cell {
     what: String,
     role: &'static str,
-    limit: Option<f64>,
 }
 
 impl Cell {
-    fn new(what: impl Into<String>, role: &'static str, limit: Option<f64>) -> Self {
+    fn new(what: impl Into<String>, role: &'static str) -> Self {
         let what = what.into();
-        Self { what, role, limit }
+        Self { what, role }
     }
 }
 
-const DECIDING: (&str, Option<f64>) = ("deciding", Some(LIMIT));
-const REQUIRED: (&str, Option<f64>) = ("required", None);
-const REPORTED: (&str, Option<f64>) = ("reported", None);
+pub const DECIDING: &str = "deciding";
+const REQUIRED: &str = "required";
+const REPORTED: &str = "reported";
 
 /// The order of `count` arms in one round. Each round starts with the next arm, and every
 /// second one goes backward from there.
@@ -601,7 +620,7 @@ fn run<P>(load: &Workload<P>, cells: &[Cell], arms: &[Arm], smoke: bool) {
     let end = now();
     for (index, cell) in cells.iter().enumerate() {
         let name = format!("{}, {}, {}", load.name, load.source, cell.what);
-        let limit = cell.limit.map_or("-".into(), |limit| limit.to_string());
+        let limit = limit(&name, cell.role).map_or("-".into(), |limit| limit.to_string());
         for (arm, times) in arms.iter().zip(&times) {
             print!(
                 "{name}\t{}\t{limit}\t{start}\t{end}\t{}",
@@ -625,7 +644,7 @@ fn now() -> u128 {
 fn fx_cells<P: Route, const N: usize>(
     load: &Workload<P>,
     arrays: &Arrays<P>,
-    (role, limit): (&'static str, Option<f64>),
+    role: &'static str,
     misses: bool,
     smoke: bool,
 ) {
@@ -643,10 +662,10 @@ fn fx_cells<P: Route, const N: usize>(
     if let Some(padded) = &arrays.padded {
         arms.push(look_up::<_, _, N, false>(PADDED, padded, ids, fx, misses));
     }
-    let mut cells = vec![Cell::new(format!("{N}-byte value, Fx, hit"), role, limit)];
+    let mut cells = vec![Cell::new(format!("{N}-byte value, Fx, hit"), role)];
     if misses {
         let what = format!("{N}-byte value, Fx, miss");
-        cells.push(Cell::new(what, role, limit));
+        cells.push(Cell::new(what, role));
     }
     run(load, &cells, &arms, smoke);
 }
@@ -661,12 +680,7 @@ fn std_hasher_cell<P: Route, const N: usize>(load: &Workload<P>, arrays: &Arrays
         look_up::<_, _, N, false>(AGAIN, &arrays.ipnet, ids, std, false),
     ];
     let what = format!("{N}-byte value, std hasher, hit");
-    run(
-        load,
-        &[Cell::new(what, DECIDING.0, DECIDING.1)],
-        &arms,
-        smoke,
-    );
+    run(load, &[Cell::new(what, DECIDING)], &arms, smoke);
 }
 
 /// The deciding cells: both hashers, and both sizes of value.
@@ -690,11 +704,7 @@ fn required(load: &Workload<Path>, arrays: &Arrays<Path>, smoke: bool) {
         insert::<_, false>(AGAIN, &arrays.ipnet, ids),
         insert::<_, false>(PADDED, padded, ids),
     ];
-    let cell = Cell::new(
-        "4-byte value, Fx, insert with growth",
-        REQUIRED.0,
-        REQUIRED.1,
-    );
+    let cell = Cell::new("4-byte value, Fx, insert with growth", REQUIRED);
     run(load, &[cell], &arms, smoke);
     let arms = [
         withdraw::<_, false>(TUPLE, &arrays.tuple, ids),
@@ -704,11 +714,7 @@ fn required(load: &Workload<Path>, arrays: &Arrays<Path>, smoke: bool) {
         withdraw::<_, false>(AGAIN, &arrays.ipnet, ids),
         withdraw::<_, false>(PADDED, padded, ids),
     ];
-    let cell = Cell::new(
-        "4-byte value, Fx, withdraw and re-add",
-        REQUIRED.0,
-        REQUIRED.1,
-    );
+    let cell = Cell::new("4-byte value, Fx, withdraw and re-add", REQUIRED);
     run(load, &[cell], &arms, smoke);
 }
 
@@ -720,7 +726,7 @@ fn hash_alone_cell<P: Route>(load: &Workload<P>, arrays: &Arrays<P>, smoke: bool
         hash_alone::<_, false>(SLASH, &arrays.slash),
         hash_alone::<_, false>(AGAIN, &arrays.ipnet),
     ];
-    let cell = Cell::new("Fx, hash alone", REPORTED.0, REPORTED.1);
+    let cell = Cell::new("Fx, hash alone", REPORTED);
     run(load, &[cell], &arms, smoke);
 }
 
@@ -733,7 +739,7 @@ fn std_map_cell<P: Route>(load: &Workload<P>, arrays: &Arrays<P>, smoke: bool) {
         std_map::<_, false>(SLASH, &arrays.slash, ids),
         std_map::<_, false>(AGAIN, &arrays.ipnet, ids),
     ];
-    let cell = Cell::new("4-byte value, Fx, std HashMap, hit", REPORTED.0, REPORTED.1);
+    let cell = Cell::new("4-byte value, Fx, std HashMap, hit", REPORTED);
     run(load, &[cell], &arms, smoke);
 }
 
@@ -805,8 +811,7 @@ pub fn run_all(public: Option<Public>, smoke: bool) -> Result<(), String> {
     let count = size(60_000);
     let run: Vec<V6Prefix> = routes::v6_networks(0x2001_0db8 << 96, 64, count as u32).collect();
     let load = Workload::new("60k IPv6 /64s", CONSECUTIVE, &run, count);
-    let role = ("required", Some(CONSECUTIVE_LIMIT));
-    fx_cells::<_, 4>(&load, &Arrays::new(&load), role, false, smoke);
+    fx_cells::<_, 4>(&load, &Arrays::new(&load), REQUIRED, false, smoke);
 
     let few = 4096;
     let load = Workload::new("4k IPv6 prefixes", "scattered", &v6, few);
@@ -858,6 +863,28 @@ pub fn run_all(public: Option<Public>, smoke: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_listed_cells_have_a_limit_of_their_own() {
+        for value in ["4", "128"] {
+            let name = |keys: &str, end: &str| format!("200k {keys}, {value}-byte value, {end}");
+            let scattered = "IPv6 prefixes, scattered";
+            assert_eq!(limit(&name(scattered, "Fx, hit"), DECIDING), Some(1.2));
+            for other in [
+                name(scattered, "Fx, miss"),
+                name(scattered, "std hasher, hit"),
+                name("IPv6 prefixes, public", "Fx, hit"),
+                format!("1M IPv4 prefixes, scattered, {value}-byte value, Fx, hit"),
+            ] {
+                assert_eq!(limit(&other, DECIDING), Some(1.15), "{other}");
+                assert_eq!(limit(&other, REPORTED), None);
+            }
+        }
+        assert_eq!(
+            limit("60k IPv6 /64s, consecutive, Fx, hit", REQUIRED),
+            Some(0.1)
+        );
+    }
 
     #[test]
     fn rounds_start_at_different_arms_and_visit_each_once() {
