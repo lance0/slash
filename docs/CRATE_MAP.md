@@ -16,6 +16,7 @@ slash/
 ├── LICENSE-MIT  LICENSE-APACHE
 ├── justfile                   local checks
 ├── .github/workflows/ci.yml
+├── assets/                    README banner and mascot
 ├── docs/
 │   ├── README.md              index
 │   └── SPEC.md  DESIGN.md  CRATE_MAP.md
