@@ -1,10 +1,10 @@
-# Slash v0.1 contract
+# slash v0.1 contract
 
 **Status:** proposed, round 3 · 2026-12-23
-**Names:** project Slash · repository `slash` · package `slash-hash` · import `slash_hash`
+**Names:** project and repository `slash` · package `slash-hash` · import `slash_hash`
 **Tagline:** Hashing for network keys
 
-Slash gives Rust programs checked keys for IPv6 and IPv4 addresses, prefixes and routes. They work in any Rust map with any hasher.
+slash gives Rust programs checked keys for IPv6 and IPv4 addresses, prefixes and routes. They work in any Rust map with any hasher.
 
 Build v0.1 from this file. The [design](design.md) says why, and how to measure it. The [crate map](crate-map.md) says what to build, in what order. The [roadmap](../ROADMAP.md) is a proposal, and nothing in it belongs in v0.1.
 
@@ -21,7 +21,7 @@ Build v0.1 from this file. The [design](design.md) says why, and how to measure 
 
 A bare prefix is **not** smaller than the alternatives. `(Ipv4Addr, u8)` and `ipnet::Ipv4Net` are already 5 bytes, and their IPv6 versions are already 17.
 
-| | Address and `u8` tuple | `ipnet` | Slash |
+| | Address and `u8` tuple | `ipnet` | slash |
 |---|---|---|---|
 | IPv4 / IPv6 prefix | 5 / 17 bytes | 5 / 17 bytes | 5 / 17 bytes |
 | Prefix + path ID | 12 / 24 bytes | 12 / 24 bytes | **9 / 21 bytes** |
@@ -32,7 +32,7 @@ A bare prefix is **not** smaller than the alternatives. `(Ipv4Addr, u8)` and `ip
 | `no_std`, no dependencies | yes | yes, with default features off | yes |
 | Subnet math, parsing, iteration | no | **yes** | no |
 
-Use `ipnet` to work with networks. Use Slash to look them up. A program can use both.
+Use `ipnet` to work with networks. Use slash to look them up. A program can use both.
 
 ### Not in v0.1
 
@@ -191,7 +191,7 @@ Write the limits down before measuring. If one changes afterwards, say so and re
 
 ## 6. Security
 
-Slash provides no additional collision-resistance guarantee; security depends on the chosen hasher and workload.
+slash provides no additional collision-resistance guarantee; security depends on the chosen hasher and workload.
 
 In practice, if someone you don't trust can choose the keys, use a randomly seeded hasher built for that, such as the standard library's default. Colliding keys for Fx are easy to construct, and the test suite includes a set of them (design section 4). The README puts this section next to its first Fx example.
 

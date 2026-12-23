@@ -1,4 +1,4 @@
-//! The words each key feeds a hasher. SPEC section 4 defines them.
+//! The words each key feeds a hasher, as contract section 4 defines them.
 
 use core::hash::Hasher;
 

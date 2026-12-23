@@ -1,4 +1,4 @@
-# Slash crate map
+# slash crate map
 
 **Status:** proposed, round 3 · 2026-12-23
 **Contract:** [contract.md](contract.md) · **Reasons and tests:** [design.md](design.md)
@@ -123,7 +123,7 @@ Add `speed.rs` and run design section 6 on the quiet machine.
 **Done when**
 
 - [ ] Every arm runs every cell it applies to, and the layout control's shift is in the report.
-- [ ] The Slash and headroom arms walk the same query array, and the report calls the result an estimate.
+- [ ] The slash and headroom arms walk the same query array, and the report calls the result an estimate.
 - [ ] The deciding hit cells are also run with the std hasher.
 - [ ] The public routing table passes the spread limits. **This closes G2.**
 - [ ] The report says pass, fail or invalid for G4, with every cell. **This closes G4.**

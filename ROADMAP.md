@@ -1,4 +1,4 @@
-# Slash roadmap
+# slash roadmap
 
 [v0.1](docs/contract.md) is being built now.
 
@@ -115,14 +115,14 @@ Rules for any new key: one tag, one word count, tag in the first word, and every
 
 ## Firm no
 
-| Not in Slash | Why |
+| Not in slash | Why |
 |---|---|
 | FlowSpec keys | Rules have variable length, and [RFC 8955](https://www.rfc-editor.org/rfc/rfc8955.html) lets one number be written at several widths. They need a parser to make them canonical first, so the key belongs with that parser. |
 | BGP-LS, AS paths, attribute sets | Variable length, and their meaning belongs to the BGP implementation. |
 | AS number and community keys | `u32`, `u64` and `[u32; 3]` already have one form each. A wrapper adds nothing for a map. |
 | Maps, tables and sharding | hashbrown and the standard library do this well. |
 | Longest-prefix match and tries | A different problem, with good crates already. |
-| Packet and message parsing | Slash takes values that are already parsed. |
+| Packet and message parsing | slash takes values that are already parsed. |
 | Subnet math and iteration | `ipnet` does it. |
 | Peer, VRF or tenant types | They are local to each program. Use a tuple. |
 | Digests as stored or sent IDs | Hashes collide and change. Store the key. |

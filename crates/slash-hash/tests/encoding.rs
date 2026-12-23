@@ -1,4 +1,4 @@
-//! The hash words, checked against SPEC section 4 and never against the library's encoder.
+//! The hash words, checked against contract section 4 and never against the library's encoder.
 
 use std::hash::{Hash, Hasher};
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -33,7 +33,7 @@ enum Decoded {
     V6Prefix(Ipv6Addr, u8),
 }
 
-/// SPEC section 4, read backwards. Panics on any bit the table doesn't define.
+/// Contract section 4, read backwards. Panics on any bit the table doesn't define.
 fn decode(words: &[u64]) -> Decoded {
     let unfold = |w: u64| {
         let high = w >> 32;
