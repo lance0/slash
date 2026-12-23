@@ -1,5 +1,9 @@
 # Slash
 
+<p align="center">
+  <img src="assets/slash-banner.png" alt="Slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="800">
+</p>
+
 Hashing for network keys: checked IPv6 and IPv4 address, prefix and route keys
 for Rust maps. They work in any map with any hasher.
 
