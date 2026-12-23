@@ -7,6 +7,8 @@
 Checked, canonical IPv6 and IPv4 keys for Rust hash maps. They work in any map with any
 hasher.
 
+[![crates.io](https://img.shields.io/crates/v/slash-hash)](https://crates.io/crates/slash-hash)
+[![docs.rs](https://img.shields.io/docsrs/slash-hash)](https://docs.rs/slash-hash)
 [![CI](https://github.com/lance0/slash/actions/workflows/ci.yml/badge.svg)](https://github.com/lance0/slash/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](https://github.com/lance0/slash/blob/main/LICENSE-MIT)
 [![Sponsor](https://img.shields.io/badge/Sponsor-lance0-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lance0)
@@ -27,15 +29,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-**Status:** v0.1 is being prepared and isn't on crates.io yet. The API and hash words may
-change before 1.0.
+**Status:** v0.1 is the first release. The API and hash words may change before 1.0.
 
 ## Why use it
 
 - **Hard to get wrong.** `192.0.2.1/24` and `192.0.2.0/24` build the same key, and a bad
   prefix length is an error.
-- **Small path keys.** A prefix plus its Add-Path ID has no padding: 9 bytes for IPv4 and 21
-  for IPv6.
+- **Small path keys.** A prefix plus its BGP Add-Path ID has no padding: 9 bytes for IPv4 and
+  21 for IPv6.
 - **Defined hash input.** What each key feeds a hasher is documented and tested.
 - **Plain Rust.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code.
 
@@ -124,6 +125,7 @@ faster in a few.
 | IPv4 or IPv6 networks, hits | std | within about 4% |
 | 1M IPv4 and IPv6 paths in one table, hits | std | 1.6 to 1.8 times faster than `(IpNet, u32)` |
 
+- **Scattered** networks are at random places, with lengths like a real table's.
 - **Consecutive `/64`s** are so far apart because `ipnet` keys cluster there under Fx.
   `ipnet` with foldhash doesn't cluster, so switching hashers also fixes it.
 - **Paths with the std hasher** gain most in a table of both families. In a rough separate

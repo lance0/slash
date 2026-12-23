@@ -1,9 +1,10 @@
 # slash crate map
 
-**Status:** the build plan for v0.1, which is not released yet · 2026-12-23
-**Contract:** [contract.md](contract.md) · **Reasons and tests:** [design.md](design.md)
+- **Status:** v0.1, the first release, was built this way
+- **Contract:** [contract.md](contract.md)
+- **Reasons and tests:** [design.md](design.md)
 
-The slices below build v0.1 and nothing else. Section 4 maps the later releases.
+This page shows where the code lives and the order it was built in. The slices in section 3 built v0.1 and nothing else, and all of them are done. Section 4 maps the later releases.
 
 ## 1. Layout
 
@@ -93,12 +94,12 @@ Build the workspace, CI, `V6Prefix`, `V4Prefix`, `PrefixError` and `encode.rs`. 
 
 **Done when**
 
-- [ ] `size_of::<V6Prefix>() == 17` and `size_of::<V4Prefix>() == 5`, both with alignment 1, checked at compile time.
-- [ ] The four prefix rows of the contract's vector table pass.
-- [ ] Every length from 0 to 128 and 0 to 32 round-trips through the separate decoder.
-- [ ] Lengths 129 and 33 return `LengthOutOfRange`. `strict` returns `HostBitsSet` for `2001:db8::1/64` and `192.0.2.1/24`.
-- [ ] Dropping the tag, the length or half the address each fails a test. Say which test in the pull request, then undo the change.
-- [ ] CI is green, `cargo tree -p slash-hash -e normal` shows one package, and there is no unsafe code.
+- [x] `size_of::<V6Prefix>() == 17` and `size_of::<V4Prefix>() == 5`, both with alignment 1, checked at compile time.
+- [x] The four prefix rows of the contract's vector table pass.
+- [x] Every length from 0 to 128 and 0 to 32 round-trips through the separate decoder.
+- [x] Lengths 129 and 33 return `LengthOutOfRange`. `strict` returns `HostBitsSet` for `2001:db8::1/64` and `192.0.2.1/24`.
+- [x] Dropping the tag, the length or half the address each fails a test. Say which test in the pull request, then undo the change.
+- [x] CI is green, `cargo tree -p slash-hash -e normal` shows one package, and there is no unsafe code.
 
 ### Slice 2: the rest of the keys
 
@@ -106,11 +107,11 @@ Add `V6Addr`, `V4Addr`, `V6Path`, `V4Path`, the three `#[repr(u8)]` enums, the `
 
 **Done when**
 
-- [ ] Every contract vector and size passes.
-- [ ] Each enum writes the same words as the key inside it.
-- [ ] The map model test passes with the std hasher, with Fx, and with every digest equal.
-- [ ] The built-to-collide set in design section 4 shares one digest under Fx, and a map of it still answers every lookup.
-- [ ] Every mutant in design section 3 fails a test. **This closes G0 and G1.**
+- [x] Every contract vector and size passes.
+- [x] Each enum writes the same words as the key inside it.
+- [x] The map model test passes with the std hasher, with Fx, and with every digest equal.
+- [x] The built-to-collide set in design section 4 shares one digest under Fx, and a map of it still answers every lookup.
+- [x] Every mutant in design section 3 fails a test. **This closes G0 and G1.**
 
 ### Slice 3: spread and memory
 
@@ -118,10 +119,10 @@ Create `slash-lab` with `baseline.rs`, `routes.rs`, `spread.rs` and the `spread`
 
 **Done when**
 
-- [ ] Every structured set in design section 4 is within its limits with control groups of 16 (x86-64) and 8 (aarch64), except the known patterns listed there. The public table can wait for slice 4.
-- [ ] Writing the IPv6 address as two plain `u64` words makes the `/20` set fail. This proves that the test can fail.
-- [ ] `spread` also prints the tuple, `ipnet` and the hostile set, and names the pinned Fx version.
-- [ ] `memory` matches the table in design section 6 to the byte count it is built from. **This closes G3.**
+- [x] Every structured set in design section 4 is within its limits with control groups of 16 (x86-64) and 8 (aarch64), except the known patterns listed there. The public table can wait for slice 4.
+- [x] Writing the IPv6 address as two plain `u64` words makes the `/20` set fail. This proves that the test can fail.
+- [x] `spread` also prints the tuple, `ipnet` and the hostile set, and names the pinned Fx version.
+- [x] `memory` matches the table in design section 6 to the byte count it is built from. **This closes G3.**
 
 ### Slice 4: speed
 
@@ -129,15 +130,21 @@ Add `speed.rs` and run design section 6 on the quiet machine.
 
 **Done when**
 
-- [ ] Every arm runs every cell it applies to, and the layout control's shift is in the report.
-- [ ] The slash and headroom arms walk the same query array, and the report calls the result an estimate.
-- [ ] The deciding hit cells are also run with the std hasher.
-- [ ] The public routing table passes the spread limits. **This closes G2.**
-- [ ] The report says pass, fail, inconclusive or invalid for G4, with every cell. **This closes G4.**
+- [x] Every arm runs every cell it applies to, and the layout control's shift is in the report.
+- [x] The slash and headroom arms walk the same query array, and the report calls the result an estimate.
+- [x] The deciding hit cells are also run with the std hasher.
+- [x] The public routing table passes the spread limits. **This closes G2.**
+- [x] The report says pass, fail, inconclusive or invalid for G4, with every cell. **This closes G4.**
 
 ### Slice 5: publish
 
-README, changelog, `cargo publish --dry-run`, and a fresh check of the package name. The README has an IPv6 example with the std hasher first, then an Fx example next to contract section 6. It says plainly that bare prefixes are the same size as `ipnet`'s. **This closes G5.** Publishing itself waits for the owner's go.
+Finish the README and the changelog. Publishing itself waits for the owner's go.
+
+**Done when**
+
+- [x] The README has an IPv6 example with the std hasher first, then an Fx example next to contract section 6.
+- [x] It says plainly that bare prefixes are the same size as `ipnet`'s.
+- [x] `cargo publish --dry-run` passes, and the package name is checked again. **This closes G5.**
 
 ## 4. After v0.1
 
@@ -162,10 +169,12 @@ Before starting any of them:
 
 ## 5. Review checklist
 
-- [ ] No lossy cast, and no field missing from `Eq` or from the words.
-- [ ] Every first word carries a tag, and no tag has two word counts.
-- [ ] Structs are `repr(C)`, mixed enums are `repr(u8)`, and enum `Hash` impls are written by hand.
-- [ ] Every claim against `ipnet` or `cidr` is made against that crate and not only against a mixed enum.
-- [ ] Spread claims name the hasher, its version and 64-bit targets.
-- [ ] README claims match a result in the lab, losses included.
-- [ ] Nothing says fastest, secure or production-ready.
+For every change to the library or its claims:
+
+- No lossy cast, and no field missing from `Eq` or from the words.
+- Every first word carries a tag, and no tag has two word counts.
+- Structs are `repr(C)`, mixed enums are `repr(u8)`, and enum `Hash` impls are written by hand.
+- Every claim against `ipnet` or `cidr` is made against that crate and not only against a mixed enum.
+- Spread claims name the hasher, its version and 64-bit targets.
+- README claims match a result in the lab, losses included.
+- Nothing says fastest, secure or production-ready.

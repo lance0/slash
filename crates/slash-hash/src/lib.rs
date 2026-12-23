@@ -32,8 +32,9 @@
 //!
 //! # Hash words
 //!
-//! What each key feeds a hasher is documented and tested. It is not a storage or wire
-//! format, and it may change before 1.0.
+//! What each key feeds a hasher is
+//! [documented](https://github.com/lance0/slash/blob/main/docs/contract.md#4-hash-encoding)
+//! and tested. It is not a storage or wire format, and it may change before 1.0.
 //!
 //! # Security
 //!

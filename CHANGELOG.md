@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-23
+
 The first release: checked, canonical IPv6 and IPv4 keys for hash maps.
 
 ### Added
@@ -21,3 +23,6 @@ The first release: checked, canonical IPv6 and IPv4 keys for hash maps.
 - Requires Rust 1.88 or newer.
 - Hash words may change before 1.0. Don't store them or send them to another program.
 - slash adds no collision resistance of its own. Use a randomly seeded hasher, such as the standard library's default, when untrusted input chooses the keys.
+
+[Unreleased]: https://github.com/lance0/slash/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/lance0/slash/releases/tag/v0.1.0
