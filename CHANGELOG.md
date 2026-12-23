@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The first release: checked, canonical IPv6 and IPv4 keys for hash maps.
+
 ### Added
-- `V6Prefix` and `V4Prefix`: checked, canonical network keys with defined hash words, and `PrefixError`.
-- `V6Addr` and `V4Addr` for addresses, `V6Path` and `V4Path` for routes with a path ID, and `Addr`, `Prefix` and `Path` for tables that mix both families.
+- `V6Prefix` and `V4Prefix` for networks. `new` clears host bits, `strict` refuses them, and a bad length is a `PrefixError`. One network has exactly one key.
+- `V6Path` and `V4Path` for routes with an Add-Path ID. They have no padding: 21 and 9 bytes, where a network next to a `u32` takes 24 and 12.
+- `V6Addr` and `V4Addr` for addresses.
+- `Addr`, `Prefix` and `Path` for tables that mix both families. A table of one family takes less memory with that family's own type.
+- Documented hash words for every key, with test vectors in the contract. They are the same on every platform.
+- `no_std`, with no dependencies, no features and no unsafe code.
+
+### Notes
+- Requires Rust 1.88 or newer.
+- Hash words may change before 1.0. Don't store them or send them to another program.
+- slash adds no collision resistance of its own. Use a randomly seeded hasher, such as the standard library's default, when untrusted input chooses the keys.

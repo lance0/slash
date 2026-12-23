@@ -1,14 +1,14 @@
 # slash
 
 <p align="center">
-  <img src="assets/slash-banner.png" alt="slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="600">
+  <img src="https://raw.githubusercontent.com/lance0/slash/main/assets/slash-banner.png" alt="slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="600">
 </p>
 
 Checked, canonical IPv6 and IPv4 keys for Rust hash maps. They work in any map with any
 hasher.
 
 [![CI](https://github.com/lance0/slash/actions/workflows/ci.yml/badge.svg)](https://github.com/lance0/slash/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
+[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](https://github.com/lance0/slash/blob/main/LICENSE-MIT)
 [![Sponsor](https://img.shields.io/badge/Sponsor-lance0-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/lance0)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-tip-ff5e5b?logo=ko-fi)](https://ko-fi.com/lance0)
 
@@ -27,43 +27,124 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-**Status:** early development toward v0.1. Nothing is published yet, and the API and hash
-words may change before 1.0.
+**Status:** v0.1 is being prepared and isn't on crates.io yet. The API and hash words may
+change before 1.0.
 
 ## Why use it
 
-- **One network, one key.** `192.0.2.1/24` and `192.0.2.0/24` build the same key, and a
-  bad prefix length is an error.
-- **Defined hash words.** What each key feeds a hasher is documented and tested.
+- **Hard to get wrong.** `192.0.2.1/24` and `192.0.2.0/24` build the same key, and a bad
+  prefix length is an error.
+- **Small path keys.** A prefix plus its Add-Path ID has no padding: 9 bytes for IPv4 and 21
+  for IPv6.
+- **Defined hash input.** What each key feeds a hasher is documented and tested.
 - **Plain Rust.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code.
 
 slash doesn't parse networks or do subnet math. Use
 [`ipnet`](https://crates.io/crates/ipnet) or [`cidr`](https://crates.io/crates/cidr) for
-that, and slash to look networks up. The [comparison](docs/comparison.md) says when to use
+that, and slash to look networks up. The
+[comparison](https://github.com/lance0/slash/blob/main/docs/comparison.md) says when to use
 which.
 
+## Install
+
+```sh
+cargo add slash-hash
+```
+
 Requires Rust 1.88 or newer. Raising that is a minor release, noted in the changelog.
+
+## Which key
+
+| You look up | One family | Both families in one table |
+|---|---|---|
+| Addresses | `V6Addr`, `V4Addr` | `Addr` |
+| Networks | `V6Prefix`, `V4Prefix` | `Prefix` |
+| Routes with a path ID | `V6Path`, `V4Path` | `Path` |
+
+## Fast hashers and security
+
+The keys also work with a faster hasher such as Fx, from
+[`rustc-hash`](https://crates.io/crates/rustc-hash):
+
+```rust
+use rustc_hash::FxHashMap;
+use slash_hash::{V4Path, V4Prefix};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Two routes to one network, told apart by path ID.
+    let network = V4Prefix::new("192.0.2.0".parse()?, 24)?;
+    let mut next_hops: FxHashMap<V4Path, &str> = FxHashMap::default();
+    next_hops.insert(V4Path::new(network, 1), "198.51.100.1");
+    next_hops.insert(V4Path::new(network, 2), "198.51.100.2");
+    assert_eq!(next_hops[&V4Path::new(network, 2)], "198.51.100.2");
+    Ok(())
+}
+```
+
+**Fx has no seed, so colliding keys are easy to construct.** If someone you don't trust can
+choose the keys, use a randomly seeded hasher built for that, such as the standard library's
+default. slash provides no additional collision-resistance guarantee; security depends on
+the chosen hasher and workload. See
+[contract section 6](https://github.com/lance0/slash/blob/main/docs/contract.md#6-security)
+and the [security policy](https://github.com/lance0/slash/blob/main/SECURITY.md).
+
+## Memory
+
+Key sizes, and the bytes a `hashbrown` set of them takes on x86-64:
+
+| Set | `ipnet` key | slash key | `ipnet` set | slash set |
+|---|---|---|---|---|
+| 1M IPv4 prefixes | 5 bytes | 5 bytes | 12.0 MiB | 12.0 MiB |
+| 200k IPv6 prefixes | 17 bytes | 17 bytes | 4.5 MiB | 4.5 MiB |
+| 1M IPv4 paths | 12 bytes | **9 bytes** | 26.0 MiB | **20.0 MiB** |
+| 200k IPv6 paths | 24 bytes | **21 bytes** | 6.3 MiB | **5.5 MiB** |
+| 1M IPv4 prefixes, either-family type | 18 bytes | 18 bytes | 38.0 MiB | 38.0 MiB |
+| 1M IPv4 paths, either-family type | 24 bytes | **22 bytes** | 50.0 MiB | **46.0 MiB** |
+
+- **Bare prefixes are the same size as `ipnet`'s.** Only path keys are smaller. An `ipnet`
+  path here is a network next to a `u32`.
+- **Splitting a table by family saves far more memory than any key type.** 1M IPv4 prefixes
+  take 12.0 MiB with their own type and 38.0 MiB with one that can also hold IPv6.
+
+## Speed
+
+Speed isn't the reason to pick slash. It is slower than `ipnet` in some tables and faster in
+others. These are early results, and a final run will replace them before the release.
+
+| Lookups | Hasher | slash next to `ipnet` |
+|---|---|---|
+| Public IPv4 and IPv6 tables, hits and misses | Fx | from 12% faster to 13.5% slower <!-- speed: final run --> |
+| Scattered IPv6 networks, hits | Fx | 11 to 17% slower <!-- speed: final run --> |
+| 200,000 scattered IPv6 networks in a std `HashMap`, hits | Fx | 19 to 24% slower <!-- speed: final run --> |
+| Tables of 4,096 keys | Fx | up to 23% slower <!-- speed: final run --> |
+| 60,000 consecutive IPv6 `/64`s | Fx | about 65 times faster <!-- speed: final run --> |
+| Plain prefixes | std | about the same <!-- speed: final run --> |
+| 1M IPv4 and IPv6 paths in one table | std | 1.6 to 1.8 times faster than `(IpNet, u32)` <!-- speed: final run --> |
+
+- **Consecutive `/64`s** are so far apart because `ipnet` keys cluster there under Fx.
+  `ipnet` with foldhash doesn't cluster, so switching hashers also fixes it.
+- **Paths with the std hasher** gain little in a table of one family. A faster hasher speeds
+  up both crates and removes the difference.
+
+Measured on x86-64 (Zen 4) with `rustc-hash` 2.1.4, in `hashbrown` tables unless the row says
+otherwise. Lookups on aarch64 haven't been timed, and
+[two key patterns](https://github.com/lance0/slash/blob/main/docs/design.md#known-weak-patterns)
+spread worse there in simulation.
 
 ## Documentation
 
 | Page | What it covers |
 |---|---|
-| [Comparison](docs/comparison.md) | slash next to `ipnet` and `cidr`, and when to use each |
-| [Contract](docs/contract.md) | Keys, API and hash words for v0.1 |
-| [Design](docs/design.md) | Reasons, tests and measurement rules |
-| [Crate map](docs/crate-map.md) | Layout and build order |
-| [Roadmap](ROADMAP.md) | Proposed releases after v0.1 |
-| [Contributing](CONTRIBUTING.md) | Setup, checks and pull requests |
-| [Changelog](CHANGELOG.md) | Release history |
-
-## Security
-
-slash provides no additional collision-resistance guarantee; security depends on the
-chosen hasher and workload. If someone you don't trust can choose the keys, use a
-randomly seeded hasher built for that, such as the standard library's default. See
-[contract section 6](docs/contract.md#6-security) and the [security policy](SECURITY.md).
+| [Comparison](https://github.com/lance0/slash/blob/main/docs/comparison.md) | slash next to `ipnet` and `cidr`, and when to use each |
+| [Contract](https://github.com/lance0/slash/blob/main/docs/contract.md) | Keys, API and hash words for v0.1 |
+| [Design](https://github.com/lance0/slash/blob/main/docs/design.md) | Reasons, tests and measurement rules |
+| [Crate map](https://github.com/lance0/slash/blob/main/docs/crate-map.md) | Layout and build order |
+| [Roadmap](https://github.com/lance0/slash/blob/main/ROADMAP.md) | Proposed releases after v0.1 |
+| [Contributing](https://github.com/lance0/slash/blob/main/CONTRIBUTING.md) | Setup, checks and pull requests |
+| [Changelog](https://github.com/lance0/slash/blob/main/CHANGELOG.md) | Release history |
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under either of
+[Apache License, Version 2.0](https://github.com/lance0/slash/blob/main/LICENSE-APACHE) or
+[MIT license](https://github.com/lance0/slash/blob/main/LICENSE-MIT) at your option.

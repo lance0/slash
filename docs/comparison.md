@@ -1,7 +1,7 @@
 # Comparison
 
 slash does one job: it makes network prefixes and routes good hash map keys. It doesn't
-parse, iterate or do subnet math. slash is in early development and not
+parse, iterate or do subnet math. v0.1 is being prepared and isn't
 published yet.
 
 ## Which one to use
@@ -37,13 +37,17 @@ host bits or clear them.
   as `192.0.2.1/24`. As a map key, that makes two entries for one network.
 - **The spread row is about Fx on 64-bit machines.** The standard library's default hasher
   spreads all four well.
-- **Another hasher also fixes the clustering.** In an early run on x86-64, `ipnet` keys with
-  foldhash, hashbrown's default, looked up consecutive `/64`s about as fast as slash keys.
-  slash helps when you want Fx, or don't control which hasher is used.
-- **slash isn't always faster.** In an early run on x86-64 with `rustc-hash` 2.1.4, IPv4
-  hits on a public table were 5 to 8% slower than with `ipnet`. Two patterns also spread
-  worse than `ipnet` in simulated aarch64 tables. The design lists these
-  [known weak patterns](design.md#known-weak-patterns).
+- **Another hasher also fixes the clustering.** `ipnet` keys with foldhash, hashbrown's
+  default, don't cluster on consecutive `/64`s. slash helps when you want Fx, or don't
+  control which hasher is used.
+- **slash is often slower with Fx.** On x86-64 with `rustc-hash` 2.1.4, it lost to `ipnet`
+  on scattered IPv6 networks and in tables of 4,096 keys. On public tables it won some
+  lookups and lost others. Two patterns also spread worse than `ipnet` in simulated aarch64
+  tables. The design lists these [known weak patterns](design.md#known-weak-patterns).
+- **With the standard hasher, plain prefixes are about as fast as `ipnet`'s.** Paths of both
+  families in one table are faster than `(IpNet, u32)`. With one family the gain is small,
+  and a faster hasher removes the difference.
+- **The numbers** are in the [README](../README.md#speed), losses included.
 - **Path sizes** are for a prefix next to a `u32`. The extra bytes are alignment padding.
 
 ## How routers and kernels do it
