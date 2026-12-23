@@ -39,6 +39,11 @@ no-deps:
 msrv:
     cargo +1.88 test --locked --workspace
 
+# Fuzz one target for a minute: `just fuzz identity` or `just fuzz map 600`.
+# The library has no unsafe code, so the address sanitizer would only slow it down.
+fuzz target seconds="60":
+    cd crates/slash-hash && cargo +nightly fuzz run --sanitizer none {{target}} -- -max_total_time={{seconds}}
+
 # Install the configured pre-commit and pre-push hooks.
 install-hooks:
     prek install

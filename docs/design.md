@@ -62,7 +62,7 @@ It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x h
 - **Maps.** Run random insert, replace, get, remove and grow sequences against a `BTreeMap` keyed by the decoded identity. Repeat with a hasher that returns the same digest for every key.
 - **Mutants.** Each of these must make a test fail: drop the tag, drop the length, keep only 6 bits of an IPv6 length, drop the path ID, drop half the address, reverse its bytes, use a wrong mask, shift the IPv4 address by 5.
 
-No formal proof or fuzzing is planned for v0.1. Fuzzing starts in v0.2 with parsing.
+**Fuzzing.** Two targets compare the keys with an independent model. `identity` checks that two keys are equal, and feed a hasher the same input, only if they mean the same thing. `map` runs random operations on a real map. Neither depends on the exact words, so the vectors and the round trip still have to check those.
 
 ## 4. Spread tests
 
