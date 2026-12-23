@@ -5,7 +5,7 @@ default:
     @just --list
 
 # Run the standard pre-PR checks.
-check: fmt-check lint test doc no-std no-deps
+check: fmt-check lint test doc no-std no-deps package
 
 # Format the workspace.
 fmt:
@@ -34,6 +34,14 @@ no-std:
 # Check that the library has no dependencies.
 no-deps:
     test "$(cargo tree --locked -p slash-hash -e normal --prefix none | wc -l)" -eq 1
+
+# Check that the published package builds on its own.
+package:
+    cargo package --locked --allow-dirty -p slash-hash
+
+# Run the tests as if on a big-endian machine. The hash words must not change.
+big-endian:
+    cargo +nightly miri test --locked -p slash-hash --test encoding --test keys --target s390x-unknown-linux-gnu
 
 # Run the tests on the minimum supported Rust version.
 msrv:

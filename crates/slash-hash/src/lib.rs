@@ -30,3 +30,8 @@ mod key;
 
 pub use error::PrefixError;
 pub use key::{Addr, Path, Prefix, V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix};
+
+/// Compiles and runs the README example with the doc tests.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct Readme;

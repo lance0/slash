@@ -3,11 +3,11 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
+    # The README example is a test. Other Markdown is not.
+    paths: ["**", "!**/*.md", "README.md"]
   pull_request:
-    paths-ignore:
-      - "**/*.md"
+    # The README example is a test. Other Markdown is not.
+    paths: ["**", "!**/*.md", "README.md"]
 
 # Cancel superseded runs on a pull request, but never on main.
 concurrency:
@@ -74,3 +74,29 @@ jobs:
       - run: cargo build --locked -p slash-hash --target thumbv7em-none-eabi
       - name: Library has no dependencies
         run: test "$(cargo tree --locked -p slash-hash -e normal --prefix none | wc -l)" -eq 1
+      - name: Package builds on its own
+        run: cargo package --locked -p slash-hash
+
+  # The hash words are the same on every platform. Miri runs these tests as if on each.
+  # It is too slow for the map tests, which do not depend on the platform.
+  platforms:
+    name: Test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: big-endian
+            target: s390x-unknown-linux-gnu
+          - name: 32-bit
+            target: i686-unknown-linux-gnu
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-11-18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
+          components: miri, rust-src
+      - run: cargo miri test --locked -p slash-hash --test encoding --test keys --target ${{ matrix.target }}
