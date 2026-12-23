@@ -1,0 +1,44 @@
+# Slash
+
+Hashing for network keys: checked IPv6 and IPv4 address, prefix and route keys
+for Rust maps. They work in any map with any hasher.
+
+[![CI](https://github.com/lance0/slash/actions/workflows/ci.yml/badge.svg)](https://github.com/lance0/slash/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-tip-ff5e5b?logo=ko-fi)](https://ko-fi.com/lance0)
+
+**Status:** early development toward v0.1. Nothing is published yet, and the API
+and hash words may change before 1.0.
+
+## What it is for
+
+- **One network, one key.** `192.0.2.1/24` and `192.0.2.0/24` build the same key,
+  and a bad prefix length is an error.
+- **Defined hash words.** The words each key feeds a hasher are specified and tested.
+- **Plain Rust.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code.
+
+Bare prefixes are the same size as `ipnet`'s. Use
+[`ipnet`](https://crates.io/crates/ipnet) to work with networks, and Slash to look
+them up.
+
+## Documentation
+
+| File | What it covers |
+|---|---|
+| [SPEC.md](docs/SPEC.md) | The v0.1 contract, then the roadmap |
+| [DESIGN.md](docs/DESIGN.md) | Reasons, tests and measurement rules |
+| [CRATE_MAP.md](docs/CRATE_MAP.md) | Layout and build order |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, checks and pull requests |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
+
+## Security
+
+Slash provides no additional collision-resistance guarantee; security depends on
+the chosen hasher and workload. If someone you don't trust can choose the keys, use
+a randomly seeded hasher built for that, such as the standard library's default.
+See [SPEC section 6](docs/SPEC.md#6-security) and the [security policy](SECURITY.md).
+
+## License
+
+Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
+[MIT license](LICENSE-MIT) at your option.

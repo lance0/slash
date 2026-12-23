@@ -1,0 +1,13 @@
+/target
+**/*.rs.bk
+*.swp
+*.swo
+*~
+.DS_Store
+.claude/
+.last_review_sha
+
+# Local contributor-tool guidance (kept on disk, not tracked)
+/AGENTS.md
+/CLAUDE.md
+/WATCHDOG.yml

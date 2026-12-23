@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      rust-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # Pinned exactly: the spread results belong to one version. Bump it by
+      # hand and rerun them (docs/DESIGN.md section 4).
+      - dependency-name: rustc-hash
+
+  # SHA pins retain inline version tags so Dependabot updates both together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"

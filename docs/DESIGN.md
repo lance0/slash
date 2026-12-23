@@ -1,0 +1,197 @@
+# Slash design
+
+**Status:** proposed, round 3 · 2026-12-23
+**Contract:** [SPEC.md](SPEC.md) · **Build order:** [CRATE_MAP.md](CRATE_MAP.md)
+
+This file covers v0.1. The roadmap is SPEC Part 2.
+
+## 1. The idea
+
+Rust already has compact prefixes. `(Ipv6Addr, u8)` and `ipnet::Ipv6Net` are 17 bytes, the same as Slash. What they don't have is an identity made for lookup:
+
+- **One network, several keys.** Tuples and `ipnet` keep host bits, so `192.0.2.1/24` and `192.0.2.0/24` are two map entries.
+- **Padding on paths.** Adding a `u32` path ID takes a prefix from 5 to 12 bytes, or from 17 to 24.
+- **IPv6 clusters under Fx.** On little-endian machines, the bits that differ between neighboring networks land at the top of the hashed word, and Fx only carries bits upward.
+
+The last one is the largest effect. In a sketch, 4,096 consecutive `/64`s hashed with rustc-hash 2.1.4 went into an 8,192-slot table like this:
+
+| Key | Control bytes used, of 128 | Starting slots used |
+|---|---|---|
+| `(Ipv6Addr, u8)` | 1 | 8 |
+| `ipnet::Ipv6Net` | 1 | 8 |
+| `V6Prefix` | 128 | 4,084 |
+
+With the standard library's default hasher there is no such gap, and Slash claims none.
+
+**Why not start with a new hash function?** The hasher has the least left to win. In rustbgpd's own trials, seeded foldhash was slower than Fx on nearly every route-table benchmark. Fixed foldhash lost 19 gated cells and won 8, and aHash without AES lost 20 and won none. Better words come first.
+
+**What may still go wrong:** cache misses and key comparison can hide any saving in the hash. Measure and publish either way.
+
+## 2. Decisions
+
+**Packing lives in each key's `Hash` impl.** Most maps take a `BuildHasher` and can't call a special engine. An ordinary `Hash` impl works in all of them.
+
+**Keys are stored as bytes with alignment 1.** Read them with `from_be_bytes`, never through a pointer cast.
+
+**Layout is written down.** Rust doesn't fix the layout of a plain struct or enum, so a size assertion alone catches a change without preventing it. `#[repr(C)]` on the structs and `#[repr(u8)]` on the enums fix it. In the sketch, neither changed any size, and `Option<Prefix>` stayed at 18 bytes. The enum values are 4 and 6 from the start, because changing them later would break anyone who stored the bytes.
+
+**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4.
+
+**IPv6 halves are folded, and this is for Fx.** The reasoning holds for rustc-hash 2.x on 64-bit targets:
+
+1. Fx adds a word and multiplies. An input bit only affects the same bit and those above it.
+2. `finish` rotates left by 26. A hashbrown table then takes its tag from the top 7 bits, which were bits 31 to 37 before the rotation, and its slot from the low bits, which started at bit 38.
+3. A run of `/20`s differs only from bit 44 of `hi` upward. Those bits can never reach the tag, so every key gets the same one.
+4. `w ^ (w >> 32)` copies the high half down before Fx sees it, and stays reversible.
+
+This improves the input for that hasher. It doesn't show better spread in general, and a different hasher may gain nothing. On 32-bit targets Fx splits each word in two and finishes differently, so nothing here is claimed for them. The keys still work there.
+
+**No seed.** A caller who wants one picks a seeded `BuildHasher`.
+
+**Still open:** the 33-bit IPv4 form `(1 << len) | (addr >> (32 - len))`, with `len = 0` giving 1. It saves no memory. Try it only if IPv4 hashing shows up in a profile. It can't share one `u64` with a path ID, because that takes 65 bits.
+
+## 3. Correctness tests
+
+- **Round trip.** Capture the words with a test `Hasher` that accepts only `write_u64` and panics on any other write. Decode them with a separate decoder written from SPEC 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
+- **Vectors.** Every row of the SPEC table.
+- **Construction.** Lengths 33 and 129 fail. `new` clears host bits, and doing it twice changes nothing. `strict` accepts exactly the addresses that `new` leaves unchanged.
+- **Enums.** `Prefix::V6(p)` and `p` write the same words. The same holds for `Addr`, `Path` and IPv4.
+- **Layout.** Compile-time size and alignment assertions for every type.
+- **Maps.** Run random insert, replace, get, remove and grow sequences against a `BTreeMap` keyed by the decoded identity. Repeat with a hasher that returns the same digest for every key.
+- **Mutants.** Each of these must make a test fail: drop the tag, drop the length, drop the path ID, drop `lo`, use a wrong mask, shift the IPv4 address by 5, change the fold shift.
+
+No formal proof or fuzzing is planned for v0.1. Fuzzing starts in v0.2 with parsing.
+
+## 4. Spread tests
+
+Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
+
+### Structured sets, with limits
+
+- Sequential IPv6 at `/20`, `/24`, `/29`, `/32`, `/36`, `/40`, `/44`, `/48`, `/56`, `/64`, `/96` and `/128`.
+- Sequential IPv4 at `/16`, `/20`, `/24` and `/32`.
+- Sequential addresses in both families.
+- One prefix with many path IDs, and many prefixes with 64 path IDs each.
+- One address at every length.
+- A public routing table: IPv6, IPv4 and both mixed.
+
+Repeat each sequential set from a dozen random starting addresses, about 60,000 keys at a time. Compare with the average of eight runs of random digests, in the same table at 50%, 75% and just under growth load:
+
+| Measure | Limit |
+|---|---|
+| Mean probe groups per lookup | 1.10× random |
+| 99th percentile | random + 1 group |
+| Longest, at 50% and 75% only | random + 4 groups |
+| False tag matches per lookup | random + 0.05 |
+| Two keys with the same 64-bit digest | none |
+
+For a set under 1,000 keys, such as one address at every length, check only the longest probe and that no digest repeats. The averages are too noisy.
+
+Run the same sets with the standard library's `DefaultHasher`. **It must pass too.** If it doesn't, the limits are too tight and not the encoding. That happened in the sketch: round 2 allowed 2 extra groups for the longest probe at every load, and an ordinary random hash broke that now and then by chance. These limits fix it.
+
+The round 3 sketch met them with both hashers on every set it tried, but not the public table.
+
+**Open: IPv6 `/24`.** A later sketch with rustc-hash 2.1.4 failed one limit. At 60,000 keys and 50% load, sequential `/24`s gave 0.061 false tag matches per lookup, against a limit of 0.053. All twelve starting addresses failed. The other sequential and path sets passed. Settle this before slice 3, because a fix could change the IPv6 words in SPEC 4.
+
+If a set fails, fix the encoding. Don't wave it through on a good timing.
+
+### Hostile sets, reported and kept from day one
+
+These have no spread limit, because Fx will fail them. They keep the security section honest.
+
+- **Built to collide.** For `i` from 0 to 4,095, take the `V6Addr` whose words after the tag are `a + i` and `c - i × K`, with wrapping arithmetic and Fx's own multiplier `K`. Undo the fold to get the address. Under Fx all 4,096 share one digest. **Test:** the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
+- **Built to undo the fold.** Addresses whose top two 32-bit groups are equal, so that `fold(hi)` has an empty low half. In the sketch, 4,096 of these got between 1 and 64 of the 128 control bytes under Fx, depending on the step. **Test:** the map stays correct. Report the spread.
+
+## 5. Later: a mixer, if one earns it
+
+Start this only after v0.1. It is an ordinary `BuildHasher` in its own crate, so it needs no change to the keys.
+
+The candidate is a folded multiply:
+
+```rust
+fn fold_mul(a: u64, b: u64) -> u64 {
+    let p = (a as u128) * (b as u128);
+    (p as u64) ^ ((p >> 64) as u64)
+}
+```
+
+**It has a known hole.** If either operand is zero, the result is zero and the other operand is lost. Operands are usually `key ^ constant`, so one key value cancels the constant and every key that shares it collides. Random and sequential key sets practically never hit this.
+
+**To ship, a mixer must:**
+
+1. Beat **packed keys with plain Fx** by at least 10% on one deciding cell named in advance.
+2. Win that cell in every build of section 6, with no required cell slower.
+3. Pass section 4, plus the zero-operand test: set each operand in turn to its own constant, vary everything else, and find no collapse. Do it for every seed offered.
+4. Pass the SMHasher3 tests that fit fixed-width input. List the ones that don't apply.
+
+One round, and one follow-up only if the first names a specific reason. Compare with foldhash, rapidhash and aHash as they ship. If adapting code, keep its license and credit.
+
+## 6. Memory and speed tests
+
+### Memory
+
+Count allocated bytes with a counting allocator. A hashbrown set takes `buckets × (key size + 1) + 16` bytes, so the results should match this table exactly. For 1M IPv4 and 200k IPv6 entries in a set:
+
+| Key | IPv4, 1M | IPv6, 200k |
+|---|---|---|
+| Tuple, `ipnet` or Slash prefix | 12.0 MiB | 4.5 MiB |
+| Tuple or `ipnet` prefix, plus `u32` | 26.0 MiB | 6.3 MiB |
+| Slash path | 20.0 MiB | 5.5 MiB |
+| Mixed-family prefix, `IpNet` or Slash | 38.0 MiB | |
+| `(IpNet, u32)` | 50.0 MiB | |
+| Slash mixed `Path` | 46.0 MiB | |
+
+Splitting a table by family saves far more than any key type does. Say so in the README.
+
+### Speed arms
+
+Each arm uses the same table type, `hashbrown::HashTable`, with the same capacity and the same `find` and `entry` calls.
+
+| Arm | Key | Hash | Answers |
+|---|---|---|---|
+| Tuple | `(Ipv6Addr, u8)`, `(Ipv4Addr, u8)` | Fx | The simplest thing people write |
+| ipnet | `Ipv6Net`, `Ipv4Net`, `IpNet` | Fx | The usual crate |
+| Layout control | same as ipnet | same as ipnet, with different code around it | How far timing moves when hashing doesn't |
+| Slash | Slash key | Fx | Do the words help? |
+| Slash, padded | Slash path padded to 12 or 24 bytes | Fx | Is a path win from the hash or the size? |
+| Headroom | Slash key | Fx digest computed in advance | Roughly how much CPU time hashing takes |
+| Ideal spread | Slash key | random digest assigned in advance | Roughly how much better spread could add |
+
+**Keep the headroom arm fair.** The Slash and headroom arms walk the same array of `(key, digest)` queries, against tables with the same keys, digests and capacity. The Slash arm carries the digest and ignores it. The only difference is computing the hash.
+
+Read the result as an **estimate of CPU headroom, not a limit.** Another hash could also change how keys are distributed, and reading a stored digest has a cost of its own. The ideal-spread arm covers the first point in part. If both arms are under 10% faster than Slash on every deciding cell, a mixer is unlikely to pass its gate. Don't start one without some other reason.
+
+**With the default hasher.** Run ipnet and Slash on the deciding hit cells with the standard library's `RandomState` as well. Many users will never switch hashers, and Slash may gain nothing there.
+
+### Cells
+
+| Cell | Role |
+|---|---|
+| Hit and miss, 200k IPv6 prefixes | deciding |
+| Hit and miss, 1M IPv4 prefixes | deciding |
+| Hit, 1M mixed paths | deciding |
+| Hit, 60k consecutive IPv6 `/64`s | required |
+| Insert with growth, 1M mixed paths | required |
+| Withdraw and re-add 1% at a time, 1M mixed paths | required |
+| 4k tables, hash alone, std `HashMap` | reported only |
+
+Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys up in shuffled order. Start from synthetic routes, then use a public table from [RouteViews](https://archive.routeviews.org/). Record the file, date and checksum, and commit no private routes.
+
+### Rules
+
+- Pin a core, leave its sibling idle and run nothing else. Laptop and cloud timings are for direction only.
+- Two builds of the same source can be byte for byte identical, so comparing them says nothing about code layout. Build each arm at least three times with different function alignment (`-C llvm-args=-align-all-functions=4`, `5`, `6`) and record each binary's checksum.
+- Check that every arm's hash is inlined, or that none is.
+- Run at least five alternating rounds per build and compare medians.
+- The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point.
+- A win or loss counts only past that bar in every build. Rerun a loss once from scratch before calling it real, because one unlucky cell in a long list is likely.
+- Report every cell, with the losses and the rejected runs.
+
+## 7. Later: rustbgpd
+
+Separate from v0.1, and only on its owner's go.
+
+- **Memory.** Where a table holds mixed-family prefixes, splitting it by family is the saving, and that needs no crate. Slash adds to it only where path IDs are stored.
+- **CPU.** Run the headroom arm inside the daemon first, and stop if it shows little. `rib_ops` needs IPv6 Loc-RIB cells for this, because today's use IPv4. Treat `adj_rib_in_insert` as a control: unicast Adj-RIB-In is a trie and not a hash map.
+
+Changing keys changes iteration order. Check that no output or tie-break depends on it.
