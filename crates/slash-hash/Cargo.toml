@@ -1,0 +1,14 @@
+[package]
+name = "slash-hash"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Checked, canonical IPv6 and IPv4 keys for hash maps"
+keywords = ["network", "ipv6", "prefix", "hash", "no_std"]
+categories = ["network-programming", "data-structures", "no-std::no-alloc"]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
