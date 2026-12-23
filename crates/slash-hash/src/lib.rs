@@ -18,7 +18,7 @@
 //!
 //! # Security
 //!
-//! Slash provides no additional collision-resistance guarantee; security depends on the
+//! slash provides no additional collision-resistance guarantee; security depends on the
 //! chosen hasher and workload. If someone you don't trust can choose the keys, use a
 //! randomly seeded hasher built for that, such as the standard library's default.
 

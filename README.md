@@ -1,7 +1,7 @@
-# Slash
+# slash
 
 <p align="center">
-  <img src="assets/slash-banner.png" alt="Slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="600">
+  <img src="assets/slash-banner.png" alt="slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="600">
 </p>
 
 Hashing for network keys: checked IPv6 and IPv4 address, prefix and route keys
@@ -22,7 +22,7 @@ and hash words may change before 1.0.
 - **Plain Rust.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code.
 
 Bare prefixes are the same size as `ipnet`'s. Use
-[`ipnet`](https://crates.io/crates/ipnet) to work with networks, and Slash to look
+[`ipnet`](https://crates.io/crates/ipnet) to work with networks, and slash to look
 them up.
 
 ## Documentation
@@ -38,7 +38,7 @@ them up.
 
 ## Security
 
-Slash provides no additional collision-resistance guarantee; security depends on
+slash provides no additional collision-resistance guarantee; security depends on
 the chosen hasher and workload. If someone you don't trust can choose the keys, use
 a randomly seeded hasher built for that, such as the standard library's default.
 See [contract section 6](docs/contract.md#6-security) and the [security policy](SECURITY.md).

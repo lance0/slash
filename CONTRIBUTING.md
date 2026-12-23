@@ -1,4 +1,4 @@
-# Contributing to Slash
+# Contributing to slash
 
 ## Development Setup
 

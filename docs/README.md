@@ -1,4 +1,4 @@
-# Slash documentation
+# slash documentation
 
 Start with the contract. It defines v0.1.
 
@@ -7,6 +7,6 @@ Start with the contract. It defines v0.1.
 | [contract.md](contract.md) | Keys, API, hash words and gates for v0.1 |
 | [design.md](design.md) | Why it works this way, required tests, and how spread, memory and speed are measured |
 | [crate-map.md](crate-map.md) | Code layout, manifests, build slices and the review checklist |
-| [ROADMAP.md](../ROADMAP.md) | Proposed releases after v0.1, and what Slash won't do |
+| [ROADMAP.md](../ROADMAP.md) | Proposed releases after v0.1, and what slash won't do |
 
 To build or contribute, see [CONTRIBUTING.md](../CONTRIBUTING.md).

@@ -5,7 +5,7 @@ use core::net::{Ipv4Addr, Ipv6Addr};
 use crate::encode::{self, head};
 use crate::error::PrefixError;
 
-// Sizes are part of the contract (SPEC section 2). `repr(C)` fixes the layout, and
+// Contract section 2 promises these sizes. `repr(C)` fixes the layout, and
 // these catch a change to it.
 const _: () = assert!(size_of::<V6Prefix>() == 17 && align_of::<V6Prefix>() == 1);
 const _: () = assert!(size_of::<V4Prefix>() == 5 && align_of::<V4Prefix>() == 1);

@@ -1,4 +1,4 @@
-# Slash design
+# slash design
 
 **Status:** proposed, round 3 · 2026-12-23
 **Contract:** [contract.md](contract.md) · **Build order:** [crate-map.md](crate-map.md)
@@ -7,7 +7,7 @@ This file covers v0.1. Later releases are in the [roadmap](../ROADMAP.md).
 
 ## 1. The idea
 
-Rust already has compact prefixes. `(Ipv6Addr, u8)` and `ipnet::Ipv6Net` are 17 bytes, the same as Slash. What they don't have is an identity made for lookup:
+Rust already has compact prefixes. `(Ipv6Addr, u8)` and `ipnet::Ipv6Net` are 17 bytes, the same as slash. What they don't have is an identity made for lookup:
 
 - **One network, several keys.** Tuples and `ipnet` keep host bits, so `192.0.2.1/24` and `192.0.2.0/24` are two map entries.
 - **Padding on paths.** Adding a `u32` path ID takes a prefix from 5 to 12 bytes, or from 17 to 24.
@@ -21,7 +21,7 @@ The last one is the largest effect. In a sketch, 4,096 consecutive `/64`s hashed
 | `ipnet::Ipv6Net` | 1 | 8 |
 | `V6Prefix` | 128 | 4,084 |
 
-With the standard library's default hasher there is no such gap, and Slash claims none.
+With the standard library's default hasher there is no such gap, and slash claims none.
 
 **Why not start with a new hash function?** The hasher has the least left to win. In rustbgpd's own trials, seeded foldhash was slower than Fx on nearly every route-table benchmark. Fixed foldhash lost 19 gated cells and won 8, and aHash without AES lost 20 and won none. Better words come first.
 
@@ -134,12 +134,12 @@ Count allocated bytes with a counting allocator. A hashbrown set takes `buckets 
 
 | Key | IPv4, 1M | IPv6, 200k |
 |---|---|---|
-| Tuple, `ipnet` or Slash prefix | 12.0 MiB | 4.5 MiB |
+| Tuple, `ipnet` or slash prefix | 12.0 MiB | 4.5 MiB |
 | Tuple or `ipnet` prefix, plus `u32` | 26.0 MiB | 6.3 MiB |
-| Slash path | 20.0 MiB | 5.5 MiB |
-| Mixed-family prefix, `IpNet` or Slash | 38.0 MiB | |
+| slash path | 20.0 MiB | 5.5 MiB |
+| Mixed-family prefix, `IpNet` or slash | 38.0 MiB | |
 | `(IpNet, u32)` | 50.0 MiB | |
-| Slash mixed `Path` | 46.0 MiB | |
+| slash mixed `Path` | 46.0 MiB | |
 
 Splitting a table by family saves far more than any key type does. Say so in the README.
 
@@ -152,16 +152,16 @@ Each arm uses the same table type, `hashbrown::HashTable`, with the same capacit
 | Tuple | `(Ipv6Addr, u8)`, `(Ipv4Addr, u8)` | Fx | The simplest thing people write |
 | ipnet | `Ipv6Net`, `Ipv4Net`, `IpNet` | Fx | The usual crate |
 | Layout control | same as ipnet | same as ipnet, with different code around it | How far timing moves when hashing doesn't |
-| Slash | Slash key | Fx | Do the words help? |
-| Slash, padded | Slash path padded to 12 or 24 bytes | Fx | Is a path win from the hash or the size? |
-| Headroom | Slash key | Fx digest computed in advance | Roughly how much CPU time hashing takes |
-| Ideal spread | Slash key | random digest assigned in advance | Roughly how much better spread could add |
+| slash | slash key | Fx | Do the words help? |
+| slash, padded | slash path padded to 12 or 24 bytes | Fx | Is a path win from the hash or the size? |
+| Headroom | slash key | Fx digest computed in advance | Roughly how much CPU time hashing takes |
+| Ideal spread | slash key | random digest assigned in advance | Roughly how much better spread could add |
 
-**Keep the headroom arm fair.** The Slash and headroom arms walk the same array of `(key, digest)` queries, against tables with the same keys, digests and capacity. The Slash arm carries the digest and ignores it. The only difference is computing the hash.
+**Keep the headroom arm fair.** The slash and headroom arms walk the same array of `(key, digest)` queries, against tables with the same keys, digests and capacity. The slash arm carries the digest and ignores it. The only difference is computing the hash.
 
-Read the result as an **estimate of CPU headroom, not a limit.** Another hash could also change how keys are distributed, and reading a stored digest has a cost of its own. The ideal-spread arm covers the first point in part. If both arms are under 10% faster than Slash on every deciding cell, a mixer is unlikely to pass its gate. Don't start one without some other reason.
+Read the result as an **estimate of CPU headroom, not a limit.** Another hash could also change how keys are distributed, and reading a stored digest has a cost of its own. The ideal-spread arm covers the first point in part. If both arms are under 10% faster than slash on every deciding cell, a mixer is unlikely to pass its gate. Don't start one without some other reason.
 
-**With the default hasher.** Run ipnet and Slash on the deciding hit cells with the standard library's `RandomState` as well. Many users will never switch hashers, and Slash may gain nothing there.
+**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well. Many users will never switch hashers, and slash may gain nothing there.
 
 ### Cells
 
@@ -191,7 +191,7 @@ Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys
 
 Separate from v0.1, and only on its owner's go.
 
-- **Memory.** Where a table holds mixed-family prefixes, splitting it by family is the saving, and that needs no crate. Slash adds to it only where path IDs are stored.
+- **Memory.** Where a table holds mixed-family prefixes, splitting it by family is the saving, and that needs no crate. slash adds to it only where path IDs are stored.
 - **CPU.** Run the headroom arm inside the daemon first, and stop if it shows little. `rib_ops` needs IPv6 Loc-RIB cells for this, because today's use IPv4. Treat `adj_rib_in_insert` as a control: unicast Adj-RIB-In is a trie and not a hash map.
 
 Changing keys changes iteration order. Check that no output or tie-break depends on it.
