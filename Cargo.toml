@@ -8,3 +8,7 @@ edition = "2024"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/lance0/slash"
+
+# A test runs the whole speed command, which takes half a minute without this.
+[profile.dev.package.slash-lab]
+opt-level = 1

@@ -36,15 +36,55 @@ const CONSECUTIVE_LIMIT: f64 = 0.1;
 /// Where the keys of that cell come from. No other cell has this source.
 const CONSECUTIVE: &str = "consecutive";
 
-/// The G4 limit of a cell, if it has one.
-pub fn limit(cell: &str, role: &str) -> Option<f64> {
-    if EXCEPTION.0.contains(&cell) {
-        Some(EXCEPTION.1)
-    } else if cell.contains(CONSECUTIVE) {
-        Some(CONSECUTIVE_LIMIT)
+/// A cell that G4 judges. A cell with another name or role has no limit.
+pub struct Gated {
+    pub name: String,
+    pub role: &'static str,
+    pub limit: f64,
+}
+
+/// Every G4 cell. The public ones count only if there is a public table.
+pub fn g4_cells(public: bool) -> Vec<Gated> {
+    let mut cells = vec![Gated {
+        name: format!("60k IPv6 /64s, {CONSECUTIVE}, 4-byte value, Fx, hit"),
+        role: REQUIRED,
+        limit: CONSECUTIVE_LIMIT,
+    }];
+    let sources: &[&str] = if public {
+        &["scattered", "public"]
     } else {
-        (role == DECIDING).then_some(LIMIT)
+        &["scattered"]
+    };
+    for source in sources {
+        for keys in ["200k IPv6 prefixes", "1M IPv4 prefixes", "1M mixed paths"] {
+            for value in [4, 128] {
+                for work in ["Fx, hit", "Fx, miss", "std hasher, hit"] {
+                    if keys == "1M mixed paths" && work == "Fx, miss" {
+                        continue;
+                    }
+                    let name = format!("{keys}, {source}, {value}-byte value, {work}");
+                    let limit = if EXCEPTION.0.contains(&name.as_str()) {
+                        EXCEPTION.1
+                    } else {
+                        LIMIT
+                    };
+                    cells.push(Gated {
+                        name,
+                        role: DECIDING,
+                        limit,
+                    });
+                }
+            }
+        }
     }
+    cells
+}
+
+/// The G4 limit of a cell, if it has one.
+pub fn limit(name: &str, role: &str) -> Option<f64> {
+    let mut cells = g4_cells(true).into_iter();
+    let cell = cells.find(|cell| cell.name == name && cell.role == role);
+    cell.map(|cell| cell.limit)
 }
 
 /// Every cell gets at least the first number of rounds. A quick one goes on for `ENOUGH`, or
@@ -878,10 +918,14 @@ mod tests {
             ] {
                 assert_eq!(limit(&other, DECIDING), Some(1.15), "{other}");
                 assert_eq!(limit(&other, REPORTED), None);
+                assert_eq!(limit(&format!("{other} "), DECIDING), None);
             }
         }
         assert_eq!(
-            limit("60k IPv6 /64s, consecutive, Fx, hit", REQUIRED),
+            limit(
+                "60k IPv6 /64s, consecutive, 4-byte value, Fx, hit",
+                REQUIRED
+            ),
             Some(0.1)
         );
     }

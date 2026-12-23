@@ -9,10 +9,6 @@ use crate::speed::{self, AGAIN, CONTROL, HEADROOM, IDEAL, IPNET, ROUNDS, SLASH};
 /// The function alignments of the three builds: 16, 32 and 64 bytes.
 const BUILDS: [&str; 3] = ["4", "5", "6"];
 
-/// How many cells G4 has when there is a public table. A run with any other number is not one
-/// to judge.
-const G4_CELLS: usize = 33;
-
 /// The least that a noise bar can be, and what it adds to what was measured.
 const LEAST_BAR: f64 = 0.02;
 const POINT: f64 = 0.01;
@@ -281,13 +277,14 @@ impl Build {
                 return Err(format!("{name}: only {rounds} rounds"));
             }
         }
-        let gated = self.cells.iter().filter(|cell| cell.limit.is_some());
-        match gated.count() {
-            count if self.has_public() && count != G4_CELLS => {
-                Err(format!("{count} G4 cells, and not {G4_CELLS}"))
+        // A cell under a name that G4 doesn't know has no limit, so it can't stand in for one.
+        for gated in speed::g4_cells(self.has_public()) {
+            let found = |cell: &Cell| cell.name == gated.name && cell.role == gated.role;
+            if !self.cells.iter().any(found) {
+                return Err(format!("no G4 cell {:?}", gated.name));
             }
-            _ => Ok(()),
         }
+        Ok(())
     }
 }
 
@@ -623,13 +620,9 @@ mod tests {
     /// Three complete files with the 33 cells of G4 and one more.
     fn files() -> Vec<String> {
         let mut cells = String::new();
-        for cell in 0..34 {
-            let (name, role, limit) = match cell {
-                0 => ("consecutive".into(), "required", "0.1"),
-                1 => ("other".into(), "required", "-"),
-                2 | 3 => (EXCEPTION.0[cell - 2].into(), DECIDING, "1.2"),
-                _ => (format!("cell {cell}"), DECIDING, "1.15"),
-            };
+        let gated = speed::g4_cells(true).into_iter();
+        let gated = gated.map(|cell| (cell.name, cell.role, cell.limit.to_string()));
+        for (name, role, limit) in gated.chain([("other".into(), "required", "-".into())]) {
             for arm in [IPNET, CONTROL, SLASH, AGAIN] {
                 cells += &format!("{name}\t{role}\t{limit}\t10\t20\t{arm}\t3\t1\t2\t5\t4\n");
             }
@@ -651,26 +644,51 @@ mod tests {
         let builds = parse_all(&files(), BINARIES).unwrap();
         assert_eq!(builds[2].cells.len(), 34);
         assert_eq!(builds[2].cells[0].median(SLASH), Some(3.0));
-        assert_eq!(builds[2].cells[2].limit, Some(EXCEPTION.1));
-        assert_eq!(builds[2].cells[4].limit, Some(LIMIT));
+        let limits = |limit| {
+            let cells = builds[2].cells.iter();
+            cells.filter(|cell| cell.limit == Some(limit)).count()
+        };
+        assert_eq!(
+            [limits(LIMIT), limits(EXCEPTION.1), limits(0.1)],
+            [30, 2, 1]
+        );
     }
 
     #[test]
     fn refuses_a_run_that_lacks_a_g4_cell_in_every_build() {
         let without = |file: &str| {
-            let lines = file.lines().filter(|line| !line.starts_with("cell 7\t"));
+            let lines = file.lines().filter(|line| {
+                !line.starts_with("1M IPv4 prefixes, public, 4-byte value, Fx, miss\t")
+            });
             lines.map(|line| format!("{line}\n")).collect()
         };
-        assert!(error(without).contains("32 G4 cells"));
+        assert!(error(without).contains("no G4 cell"));
         assert!(error(|file| file.replace("# end\n", "")).contains("stopped early"));
+    }
+
+    #[test]
+    fn refuses_another_cell_in_place_of_a_g4_cell() {
+        let cell = "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.15\t";
+        for other in [
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss again\tdeciding\t1.15\t",
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss\trequired\t1.15\t",
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss again\tdeciding\t-\t",
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss\trequired\t-\t",
+        ] {
+            assert_ne!(error(|file| file.replace(cell, other)), "", "{other}");
+        }
+        // A public cell under the name of a second scattered one.
+        let public =
+            error(|file| file.replace("1M mixed paths, public,", "1M mixed paths, scattered,"));
+        assert_ne!(public, "");
     }
 
     #[test]
     fn refuses_an_arm_that_is_there_twice() {
         let twice = |file: &str| {
             file.replace(
-                "cell 7\tdeciding\t1.15\t10\t20\tipnet again",
-                "cell 7\tdeciding\t1.15\t10\t20\tslash",
+                "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.15\t10\t20\tipnet again",
+                "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.15\t10\t20\tslash",
             )
         };
         assert!(error(twice).contains("slash is there twice"));
@@ -679,7 +697,11 @@ mod tests {
     #[test]
     fn refuses_the_exception_on_any_other_cell_and_the_usual_limit_on_it() {
         for (name, limit, wrong) in [
-            ("cell 7", "1.15", "1.2"),
+            (
+                "1M IPv4 prefixes, public, 4-byte value, Fx, miss",
+                "1.15",
+                "1.2",
+            ),
             (EXCEPTION.0[0], "1.2", "1.15"),
             (EXCEPTION.0[1], "1.2", "1.15"),
         ] {
@@ -691,18 +713,28 @@ mod tests {
 
     #[test]
     fn refuses_other_limits_windows_and_rounds() {
-        let cell = "cell 7\tdeciding\t1.15\t10\t20";
+        let cell = "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.15\t10\t20";
         let slash = &format!("{cell}\tslash\t3\t1\t2\t5\t4");
         // The whole cell has another limit, and then none.
         assert!(
-            error(|file| file.replace(cell, "cell 7\tdeciding\t1.5\t10\t20")).contains("limit")
+            error(|file| file.replace(
+                cell,
+                "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.5\t10\t20"
+            ))
+            .contains("limit")
         );
-        assert!(error(|file| file.replace(cell, "cell 7\tdeciding\t-\t10\t20")).contains("limit"));
+        assert!(
+            error(|file| file.replace(
+                cell,
+                "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t-\t10\t20"
+            ))
+            .contains("limit")
+        );
         // One arm differs from the others.
         for other in [
-            "cell 7\tdeciding\t1.5\t10\t20\tslash\t3\t1\t2\t5\t4",
-            "cell 7\tdeciding\t1.15\t11\t20\tslash\t3\t1\t2\t5\t4",
-            "cell 7\tdeciding\t1.15\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.5\t10\t20\tslash\t3\t1\t2\t5\t4",
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.15\t11\t20\tslash\t3\t1\t2\t5\t4",
+            "1M IPv4 prefixes, public, 4-byte value, Fx, miss\tdeciding\t1.15\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
         ] {
             assert!(error(|file| file.replace(slash, other)).contains("did not run like"));
         }

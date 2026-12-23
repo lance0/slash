@@ -10,6 +10,11 @@
 set -euo pipefail
 
 aligns=(4 5 6)
+# Process names, and not command lines: Rust, C and C++ compilers, assemblers and linkers, with
+# a version or a target such as x86_64-linux-gnu-gcc. The kernel cuts names at 15 characters.
+compilers='cargo|cargo-.*|rustc|rustdoc|clippy-driver'
+compilers+='|(cc|c\+\+|gcc|g\+\+|cc1|cc1plus|clang|clang\+\+|lto1|collect2|as)(-[0-9.]+)?'
+compilers+='|(ld|ld\.(bfd|gold|lld|mold)|lld|ld\.lld|rust-lld|mold)(-[0-9.]+)?|.*-linux-g.*'
 here=$(cd "$(dirname "$0")" && pwd)
 
 usage() {
@@ -82,16 +87,16 @@ sibling_of() {
 # Once a second: the time, the load, how many compilers run, and how long the sibling core has
 # been busy, or "none" without a sibling. It stays off the measured core and its sibling.
 watch() {
-    local sibling=$1 load compilers busy
+    local sibling=$1 load running busy
     while :; do
         read -r load _ </proc/loadavg
-        compilers=$(pgrep -xc 'cargo|cargo-.*|rustc|rustdoc|clippy-driver') || true
+        running=$(pgrep -xc "$compilers") || true
         busy=none
         if [ -n "$sibling" ]; then
             busy=$(awk -v cpu="cpu$sibling" '$1 == cpu { print $2 + $3 + $4 + $7 + $8 + $9 }' /proc/stat) || true
             busy=${busy:-unknown}
         fi
-        printf '%s\t%s\t%s\t%s\n' "$(date +%s%3N)" "$load" "$compilers" "$busy"
+        printf '%s\t%s\t%s\t%s\n' "$(date +%s%3N)" "$load" "$running" "$busy"
         sleep 1
     done
 }

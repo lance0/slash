@@ -104,6 +104,9 @@ pub fn v6_twenties() -> Set {
     Set::new("sequential IPv6 networks", 20, v6_run)
 }
 
+/// The fewest networks of a family that still fill the smallest simulated table.
+const LEAST: usize = 4;
+
 /// Routes from files: one prefix per line, each network once, in the order they came.
 pub struct Public {
     pub v4: Vec<V4Prefix>,
@@ -135,8 +138,12 @@ impl Public {
                 Prefix::V6(prefix) => public.v6.push(prefix),
             }
         }
-        if public.v4.is_empty() || public.v6.is_empty() {
-            return Err("the public table needs both IPv4 and IPv6 prefixes".into());
+        for (family, count) in [("IPv4", public.v4.len()), ("IPv6", public.v6.len())] {
+            if count < LEAST {
+                return Err(format!(
+                    "the public table has {count} {family} networks, and needs at least {LEAST}"
+                ));
+            }
         }
         Ok(Some(public))
     }
@@ -334,9 +341,15 @@ mod tests {
             std::fs::write(&file, text).unwrap();
             Public::read(&[file.to_str().unwrap()])
         };
-        let public = read("192.0.2.0/24\n2001:db8::/32\n192.0.2.1/24\n").unwrap();
-        assert_eq!(public.unwrap().mixed().len(), 2);
-        assert!(read("192.0.2.0/24\n").is_err());
+        let v4 = "10.0.0.0/8\n10.0.0.0/9\n10.0.0.0/10\n";
+        let v6 = "2001:db8::/32\n2001:db8::/33\n2001:db8::/34\n2001:db8::/35\n";
+        let public = read(&format!("{v4}{v6}192.0.2.0/24\n192.0.2.1/24\n")).unwrap();
+        assert_eq!(public.unwrap().mixed().len(), 8);
+        // The fourth IPv4 network is a repeat.
+        let error = read(&format!("{v4}{v6}10.0.0.1/8\n")).err().unwrap();
+        assert!(error.contains("3 IPv4 networks, and needs at least 4"));
+        let error = read("192.0.2.0/24\n").err().unwrap();
+        assert!(error.contains("needs at least"));
         let error = read("192.0.2.0/24\n2001:db8::/129\n").err().unwrap();
         assert!(error.contains("line 2"));
         std::fs::remove_file(&file).unwrap();
