@@ -43,6 +43,11 @@ package:
 big-endian:
     cargo +nightly miri test --locked -p slash-hash --test encoding --test keys --target s390x-unknown-linux-gnu
 
+# Count the bytes that tables take, and check how keys spread.
+lab:
+    cargo run --release --locked -p slash-lab -- memory
+    cargo run --release --locked -p slash-lab -- spread
+
 # Run the tests on the minimum supported Rust version.
 msrv:
     cargo +1.88 test --locked --workspace

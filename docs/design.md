@@ -136,7 +136,7 @@ One round, and one follow-up only if the first names a specific reason. Compare 
 
 ### Memory
 
-Count allocated bytes with a counting allocator. A hashbrown set takes `buckets × (key size + 1) + 16` bytes, so the results should match this table exactly. For 1M IPv4 and 200k IPv6 entries in a set:
+Count allocated bytes with a counting allocator. A hashbrown set takes `buckets × (key size + 1) + group` bytes, where `group` is how many control bytes it reads at once: 16 on x86-64 and 8 on aarch64. The results should match this table exactly. For 1M IPv4 and 200k IPv6 entries in a set:
 
 | Key | IPv4, 1M | IPv6, 200k |
 |---|---|---|
