@@ -1,6 +1,6 @@
 # slash v0.1 contract
 
-**Status:** proposed, round 3 · 2026-12-23
+**Status:** defines v0.1, which is not released yet · 2026-12-23
 **Names:** project and repository `slash` · package `slash-hash` · import `slash_hash`
 **Tagline:** Hashing for network keys
 

@@ -1,6 +1,6 @@
 # slash roadmap
 
-[v0.1](docs/contract.md) is being built now.
+[v0.1](docs/contract.md) is being prepared for release.
 
 **Everything here is a proposal.** Each release has a reason to exist, a condition to start and its own identity rules. Skip a release if nobody needs it. The numbers show a suggested order.
 

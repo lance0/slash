@@ -1,6 +1,6 @@
 # slash crate map
 
-**Status:** proposed, round 3 · 2026-12-23
+**Status:** the build plan for v0.1, which is not released yet · 2026-12-23
 **Contract:** [contract.md](contract.md) · **Reasons and tests:** [design.md](design.md)
 
 The slices below build v0.1 and nothing else. Section 4 maps the later releases.
@@ -11,7 +11,7 @@ The slices below build v0.1 and nothing else. Section 4 maps the later releases.
 slash/
 ├── Cargo.toml                 workspace, resolver 3
 ├── Cargo.lock                 committed
-├── README.md                  short until slice 5
+├── README.md                  also the crates.io page
 ├── CONTRIBUTING.md  CHANGELOG.md  ROADMAP.md  SECURITY.md
 ├── LICENSE-MIT  LICENSE-APACHE
 ├── justfile                   local checks
@@ -20,7 +20,7 @@ slash/
 ├── docs/
 │   ├── README.md              index
 │   ├── results/               the speed report behind G4
-│   └── contract.md  design.md  crate-map.md  comparison.md
+│   └── contract.md  design.md  crate-map.md  comparison.md  releasing.md
 ├── formal/keys/               Lean model, proofs and case writer
 └── crates/
     ├── slash-hash/            the only published crate
