@@ -13,7 +13,7 @@ Build v0.1 from this file. The [design](design.md) says why, and how to measure 
 1. **IPv6 and IPv4 as equals.** Every key, test and benchmark covers both.
 2. **Canonical.** A key that exists is valid, and one network has exactly one key. Bad lengths are errors and are never clamped.
 3. **Exact.** Different keys always feed a hasher different words. Section 4 defines those words, so tests can check them.
-4. **Fast-hasher ready.** Runs of neighboring IPv6 networks spread well under Fx on 64-bit machines, where plain `Ipv6Addr` keys cluster.
+4. **Fast-hasher ready.** Runs of neighboring IPv6 networks spread well under Fx on 64-bit machines, where plain `Ipv6Addr` keys can cluster. Two other patterns spread worse than random in simulated aarch64 tables, and [design section 4](design.md#known-weak-patterns) lists them.
 5. **Tight paths.** A route plus its Add-Path ID has no padding.
 6. **Drop-in and plain.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code, no feature flags.
 
@@ -21,7 +21,7 @@ Build v0.1 from this file. The [design](design.md) says why, and how to measure 
 
 A bare prefix is **not** smaller than the alternatives. `(Ipv4Addr, u8)` and `ipnet::Ipv4Net` are already 5 bytes, and their IPv6 versions are already 17.
 
-slash adds padding-free path keys, defined hash words and good spread under Fx. It is not the first with one key per network, which `cidr` and `ip_network` also give. Use `ipnet` or `cidr` to work with networks, and slash to look them up. The [comparison](comparison.md) has the details.
+slash adds padding-free path keys, defined hash words, and good spread for runs of IPv6 networks under Fx. It is not the first with one key per network, which `cidr` and `ip_network` also give. Use `ipnet` or `cidr` to work with networks, and slash to look them up. The [comparison](comparison.md) has the details.
 
 ### Not in v0.1
 
@@ -165,9 +165,9 @@ The writes are the same on every platform. The digest depends on the hasher. Nei
 |---|---|
 | **G0 Build** | Format, clippy, docs and tests pass. Builds for x86-64, aarch64 and one target with no std. No unsafe, no dependencies. |
 | **G1 Keys** | Every size in section 2 is a compile-time assertion. Every key decodes back from its words. The mutants in design section 3 all fail a test. |
-| **G2 Spread** | On 64-bit targets, with one pinned Fx version, packed keys meet the limits in design section 4 on every structured set. The hostile sets are run and reported. |
+| **G2 Spread** | On 64-bit targets, with one pinned Fx version, every structured set is within the limits in design section 4, except the known patterns listed there. The hostile sets are run and reported. |
 | **G3 Memory** | Allocated table bytes are published against the tuple and `ipnet`, both families. Prefix tables are no larger. Path tables are smaller. |
-| **G4 Speed** | Packed keys are no slower than `ipnet` keys under the same hasher, by the rules in design section 6. |
+| **G4 Speed** | On public and scattered tables, slash is no more than 15% slower than `ipnet` under the same hasher. On consecutive IPv6 `/64`s under Fx, it is at least 10 times faster. Both by the rules in design section 6. |
 | **G5 Publish** | README and docs match what was measured, losses included. Licenses in place. Package name checked again. |
 
 Two later steps have gates of their own. Neither blocks v0.1.

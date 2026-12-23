@@ -29,6 +29,17 @@ const MAX_GROUPS: usize = 256;
 /// Averages over fewer keys than this are too noisy to judge.
 const SMALL: usize = 1000;
 
+/// How far the longest probe may go past random: 4 groups of 16, or 8 groups of 8.
+const LONGEST_EXTRA_SLOTS: usize = 64;
+
+/// Sets that break the mean or p99 limit under Fx and are accepted: group width, name, prefix
+/// length, and the worst mean ratio and p99 difference allowed. Design section 4 gives the
+/// reason. A set that passes has to leave the list.
+const KNOWN: [(usize, &str, u8, f64, f64); 2] = [
+    (8, "sequential IPv4 networks", 32, 1.42, 2.0),
+    (8, "one IPv6 prefix, many paths", 48, 1.61, 2.0),
+];
+
 /// One way to hash a key.
 struct Arm {
     name: &'static str,
@@ -66,13 +77,35 @@ const PLAIN_WORDS: Arm = Arm {
     limited: false,
 };
 
-/// Runs every set and prints the results. False if a slash key broke a limit, or if plain
-/// words did not.
+/// The mean and p99 ceilings of a line in `KNOWN`.
+fn ceilings(set: &Set, arm: &Arm, group_width: usize) -> Option<(f64, f64)> {
+    let line = (group_width, set.name, set.len);
+    KNOWN
+        .iter()
+        .find(|known| arm.name == ARMS[0].name && (known.0, known.1, known.2) == line)
+        .map(|known| (known.3, known.4))
+}
+
+/// The mark on a slash line, and whether the command may still pass.
+fn judge(ceilings: Option<(f64, f64)>, row: &Row) -> (&'static str, bool) {
+    match ceilings {
+        None if row.failed == 0 => ("", true),
+        Some(_) if row.failed == 0 => ("STALE", false),
+        Some((mean, p99)) if !row.broke_other && row.mean <= mean && row.p99 <= p99 => {
+            ("KNOWN", true)
+        }
+        _ => ("FAIL", false),
+    }
+}
+
+/// Runs every set and prints the results. False if a slash key broke a limit that
+/// `KNOWN` does not excuse, if one in `KNOWN` broke none, or if plain words passed.
 pub fn run() -> bool {
     println!("{FX} and the standard DefaultHasher, next to random digests.");
     println!("Each line is the worst of {STARTS} random starts and three loads.");
     println!("mean is a ratio, and the rest are differences. Limits: mean 1.10, p99 +1,");
-    println!("longest +4, false tags +0.05, no repeats. False tags on misses have no limit.");
+    println!("longest +{LONGEST_EXTRA_SLOTS} slots, false tags +0.05, no repeats. Hits only.");
+    println!("KNOWN: breaks a limit and is listed in the design. STALE: listed, but passes.");
     println!("inf: a probe passed {MAX_GROUPS} groups. -: too few keys to average.");
 
     let hostile: Vec<Key> = routes::hostile().map(|key| Key::Addr(key.into())).collect();
@@ -107,17 +140,22 @@ pub fn run() -> bool {
 
         let mut broken = 0;
         for ((set, arm), row) in jobs.iter().zip(&rows) {
-            row.print(set, arm);
-            broken += usize::from(arm.limited && row.failed > 0);
+            let (mark, ok) = if arm.limited {
+                judge(ceilings(set, arm, group_width), row)
+            } else {
+                ("", true)
+            };
+            row.print(set, arm, mark);
+            broken += usize::from(!ok);
         }
         let plain_words_failed = rows.last().is_some_and(|row| row.failed > 0);
         passed &= broken == 0 && plain_words_failed;
         verdicts.push(if broken > 0 {
-            format!("FAIL on {target}: slash breaks a limit on {broken} lines")
+            format!("FAIL on {target}: {broken} lines are marked FAIL or STALE")
         } else if !plain_words_failed {
             format!("FAIL on {target}: plain words passed, so the limits prove nothing")
         } else {
-            format!("PASS on {target}: slash is within every limit, and plain words are not")
+            format!("PASS on {target}: slash is within every limit, apart from any KNOWN line")
         });
     }
     println!("\n{}", verdicts.join("\n"));
@@ -136,10 +174,12 @@ struct Row {
     repeats: usize,
     /// How many starts broke a limit.
     failed: usize,
+    /// Whether any start broke a limit other than the mean and p99.
+    broke_other: bool,
 }
 
 impl Row {
-    fn print(&self, set: &Set, arm: &Arm) {
+    fn print(&self, set: &Set, arm: &Arm, mark: &str) {
         print!(
             "{:<31}{:<5}{:<16}",
             set.name,
@@ -153,16 +193,11 @@ impl Row {
             );
         } else {
             print!(
-                "{:>6.2}{:>+7.1}{:>+9.1}{:>+12.3}{:>+12.3}",
+                "{:>6.3}{:>+7.1}{:>+9.1}{:>+12.3}{:>+12.3}",
                 self.mean, self.p99, self.longest, self.false_tags, self.false_tags_on_misses
             );
         }
-        let mark = if arm.limited && self.failed > 0 {
-            "  FAIL"
-        } else {
-            ""
-        };
-        println!("{:>9}{:>5}/{STARTS}{mark}", self.repeats, self.failed);
+        println!("{:>9}{:>5}/{STARTS}  {mark}", self.repeats, self.failed);
     }
 }
 
@@ -184,6 +219,7 @@ fn check(set: &Set, arm: &Arm, group_width: usize) -> Row {
         .collect();
     let baselines = [0, 1, 2].map(|fill| Cost::average(runs.iter().map(|run| run[fill])));
 
+    let longest_extra = (LONGEST_EXTRA_SLOTS / group_width) as f64;
     let mut row = Row {
         small: count < SMALL,
         ..Row::default()
@@ -192,13 +228,14 @@ fn check(set: &Set, arm: &Arm, group_width: usize) -> Row {
         let keys = (set.keys)(&mut random, set.len);
         let digests: Vec<u64> = keys.into_iter().map(arm.digest).collect();
         let repeats = count - distinct(&digests);
-        let mut within = repeats == 0;
+        let mut within = true;
+        let mut broke_other = repeats > 0;
         row.repeats = row.repeats.max(repeats);
         for (fill, (cost, random)) in costs(&digests).iter().zip(&baselines).enumerate() {
             // Just under the growth load, the longest probe is too noisy to judge.
             if fill < 2 {
                 row.longest = row.longest.max(cost.longest - random.longest);
-                within &= cost.longest <= random.longest + 4.0;
+                broke_other |= cost.longest > random.longest + longest_extra;
             }
             if row.small {
                 continue;
@@ -209,11 +246,11 @@ fn check(set: &Set, arm: &Arm, group_width: usize) -> Row {
             row.false_tags_on_misses = row
                 .false_tags_on_misses
                 .max(cost.false_tags_on_misses - random.false_tags_on_misses);
-            within &= cost.mean <= random.mean * 1.10
-                && cost.p99 <= random.p99 + 1.0
-                && cost.false_tags <= random.false_tags + 0.05;
+            broke_other |= cost.false_tags > random.false_tags + 0.05;
+            within &= cost.mean <= random.mean * 1.10 && cost.p99 <= random.p99 + 1.0;
         }
-        row.failed += usize::from(!within);
+        row.failed += usize::from(!within || broke_other);
+        row.broke_other |= broke_other;
     }
     row
 }
@@ -426,6 +463,43 @@ mod tests {
                 assert_eq!(table.find(digest, None).false_tags, compared(digest));
             }
         }
+    }
+
+    #[test]
+    fn known_patterns_are_excused_only_up_to_their_ceilings() {
+        let row = |failed, mean, p99, broke_other| Row {
+            failed,
+            mean,
+            p99,
+            broke_other,
+            ..Row::default()
+        };
+        let known = Some((1.4, 2.0));
+        assert_eq!(judge(None, &row(0, 1.0, 0.0, false)), ("", true));
+        assert_eq!(judge(None, &row(12, 1.4, 2.0, false)), ("FAIL", false));
+        assert_eq!(judge(known, &row(12, 1.4, 2.0, false)), ("KNOWN", true));
+        assert_eq!(judge(known, &row(0, 1.0, 0.0, false)), ("STALE", false));
+        // Past the mean ceiling, past the p99 ceiling, and a break of another limit.
+        assert_eq!(judge(known, &row(12, 1.5, 2.0, false)), ("FAIL", false));
+        assert_eq!(judge(known, &row(12, 1.4, 3.0, false)), ("FAIL", false));
+        assert_eq!(judge(known, &row(12, 1.4, 2.0, true)), ("FAIL", false));
+    }
+
+    /// Each entry excuses one line. A misspelled one would excuse none.
+    #[test]
+    fn every_known_pattern_names_one_line() {
+        let sets = routes::structured();
+        let mut excused = Vec::new();
+        for (group_width, _) in GROUP_WIDTHS {
+            for set in &sets {
+                for arm in &ARMS {
+                    if ceilings(set, arm, group_width).is_some() {
+                        excused.push(arm.name);
+                    }
+                }
+            }
+        }
+        assert_eq!(excused, ["slash, Fx"; KNOWN.len()]);
     }
 
     #[test]

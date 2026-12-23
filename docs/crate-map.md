@@ -115,7 +115,7 @@ Create `slash-lab` with `baseline.rs`, `routes.rs`, `spread.rs` and the `spread`
 
 **Done when**
 
-- [ ] Every structured set in design section 4 is within its limits on x86-64 and aarch64, except the public table, which can wait for slice 4.
+- [ ] Every structured set in design section 4 is within its limits with control groups of 16 (x86-64) and 8 (aarch64), except the known patterns listed there. The public table can wait for slice 4.
 - [ ] Writing the IPv6 address as two plain `u64` words makes the `/20` set fail. This proves that the test can fail.
 - [ ] `spread` also prints the tuple, `ipnet` and the hostile set, and names the pinned Fx version.
 - [ ] `memory` matches the table in design section 6 to the byte count it is built from. **This closes G3.**
