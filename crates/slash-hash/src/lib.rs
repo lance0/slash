@@ -29,4 +29,4 @@ mod error;
 mod key;
 
 pub use error::PrefixError;
-pub use key::{V4Prefix, V6Prefix};
+pub use key::{Addr, Path, Prefix, V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix};

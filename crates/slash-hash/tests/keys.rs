@@ -1,8 +1,10 @@
 //! Construction, identity, errors and text.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use slash_hash::{PrefixError, V4Prefix, V6Prefix};
+use slash_hash::{
+    Addr, Path, Prefix, PrefixError, V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix,
+};
 
 const V4: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 const V6: Ipv6Addr = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
@@ -103,4 +105,52 @@ fn errors_explain_themselves() {
         PrefixError::HostBitsSet.to_string(),
         "address has host bits set"
     );
+}
+
+#[test]
+fn paths_keep_every_field() {
+    let net = V4Prefix::new(V4, 24).unwrap();
+    for id in [0, 1, u32::MAX] {
+        let (v4, v6) = (V4Path::new(net, id), V6Path::new(DOCS, id));
+        assert_eq!((v4.prefix(), v4.path_id()), (net, id));
+        assert_eq!((v6.prefix(), v6.path_id()), (DOCS, id));
+        assert_ne!(v4, V4Path::new(net, id ^ 1));
+        assert_ne!(v6, V6Path::new(DOCS, id ^ 1));
+    }
+}
+
+#[test]
+fn families_never_mix() {
+    let mapped = Ipv4Addr::to_ipv6_mapped(&V4);
+    assert_ne!(Addr::from(IpAddr::V6(mapped)), Addr::from(IpAddr::V4(V4)));
+    assert_eq!(
+        Addr::from(IpAddr::V6(mapped).to_canonical()),
+        Addr::from(V4Addr::new(V4))
+    );
+    assert_eq!(Addr::from(IpAddr::V6(V6)), Addr::from(V6Addr::new(V6)));
+}
+
+#[test]
+fn every_key_prints_like_its_debug() {
+    let net = V4Prefix::new(V4, 24).unwrap();
+    let texts = [
+        (format!("{0} {0:?}", V4Addr::new(V4)), "192.0.2.1"),
+        (format!("{0} {0:?}", V6Addr::new(V6)), "2001:db8::1"),
+        (format!("{0} {0:?}", Prefix::from(net)), "192.0.2.0/24"),
+        (
+            format!("{0} {0:?}", Path::from(V4Path::new(net, 7))),
+            "192.0.2.0/24 path 7",
+        ),
+        (
+            format!("{0} {0:?}", Path::from(V6Path::new(DOCS, 7))),
+            "2001:db8::/32 path 7",
+        ),
+        (
+            format!("{0} {0:?}", Addr::from(V6Addr::new(V6))),
+            "2001:db8::1",
+        ),
+    ];
+    for (printed, text) in texts {
+        assert_eq!(printed, format!("{text} {text}"));
+    }
 }
