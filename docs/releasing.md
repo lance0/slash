@@ -13,6 +13,9 @@ crates.io or GitHub account. The commands use 0.1.0 as the example version.
    just msrv
    just lab
    ```
+   If a key, its hash words or the pinned `rustc-hash` changed since the last release, also
+   repeat the speed run in [design section 6](design.md#6-memory-and-speed-tests), and update
+   the README's speed table from its report.
 3. If a key or its hash words changed since the last release, also run `just big-endian`,
    `just kani`, `just check-keys` and `just fuzz identity`.
 4. **First release only:** check that the name is still free. This should find nothing:
@@ -35,8 +38,6 @@ crates.io or GitHub account. The commands use 0.1.0 as the example version.
 2. In `CHANGELOG.md`, rename `[Unreleased]` to `[0.1.0] - YYYY-MM-DD` and add an empty
    `[Unreleased]` above it.
 3. **First release only:**
-   - Put the final numbers in the README's speed table. Then delete the sentence about early
-     results and the `speed: final run` comments.
    - Update the status lines in `README.md`, `ROADMAP.md`, `docs/comparison.md`,
      `docs/contract.md`, `docs/design.md` and `docs/crate-map.md`.
    - Add the crates.io and docs.rs badges to `README.md`. They work once the crate is up.

@@ -41,12 +41,13 @@ host bits or clear them.
   default, don't cluster on consecutive `/64`s. slash helps when you want Fx, or don't
   control which hasher is used.
 - **slash is often slower with Fx.** On x86-64 with `rustc-hash` 2.1.4, it lost to `ipnet`
-  on scattered IPv6 networks and in tables of 4,096 keys. On public tables it won some
-  lookups and lost others. Two patterns also spread worse than `ipnet` in simulated aarch64
+  on scattered IPv6 networks, on scattered IPv4 misses, on paths of both families in one
+  table, and in most tables of 4,096 keys. On public tables it won some lookups and lost
+  others. Two patterns also spread worse than `ipnet` in simulated aarch64
   tables. The design lists these [known weak patterns](design.md#known-weak-patterns).
 - **With the standard hasher, plain prefixes are about as fast as `ipnet`'s.** Paths of both
   families in one table are faster than `(IpNet, u32)`. With one family the gain is small,
-  and a faster hasher removes the difference.
+  and a faster hasher removes it.
 - **The numbers** are in the [README](../README.md#speed), losses included.
 - **Path sizes** are for a prefix next to a `u32`. The extra bytes are alignment padding.
 
@@ -54,7 +55,7 @@ host bits or clear them.
 
 | Software | Approach |
 |---|---|
-| [rustbgpd](https://github.com/lance0/rustbgpd/blob/v0.89.1/crates/wire/src/nlri.rs) | Clears host bits when a prefix is built, and hashes IPv6 addresses as bytes so that neighbors don't cluster under Fx. The main unicast index is a prefix trie for each family |
+| [rustbgpd](https://github.com/lance0/rustbgpd/blob/v0.89.1/crates/wire/src/nlri.rs) | Clears host bits when a prefix is built, and hashes IPv6 addresses as bytes so that consecutive networks don't cluster under Fx. The main unicast index is a prefix trie for each family |
 | [FRR](https://github.com/FRRouting/frr/blob/master/lib/prefix.c) | Copies the prefix into a zeroed struct before hashing, so padding never matters |
 | [BIRD](https://gitlab.nic.cz/labs/bird/-/blob/master/lib/net.h) | Hashes the address, then mixes in the prefix length |
 | [GoBGP](https://github.com/osrg/gobgp/blob/master/internal/pkg/table/table.go) | Hashes the address and length bytes, with the route distinguisher first for VPN routes |

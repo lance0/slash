@@ -108,26 +108,31 @@ Key sizes, and the bytes a `hashbrown` set of them takes on x86-64:
 
 ## Speed
 
-Speed isn't the reason to pick slash. It is slower than `ipnet` in some tables and faster in
-others. These are early results, and a final run will replace them before the release.
+Speed isn't the reason to pick slash. It is slower than `ipnet` in most tables here and
+faster in a few.
 
 | Lookups | Hasher | slash next to `ipnet` |
 |---|---|---|
-| Public IPv4 and IPv6 tables, hits and misses | Fx | from 12% faster to 13.5% slower <!-- speed: final run --> |
-| Scattered IPv6 networks, hits | Fx | 11 to 17% slower <!-- speed: final run --> |
-| 200,000 scattered IPv6 networks in a std `HashMap`, hits | Fx | 19 to 24% slower <!-- speed: final run --> |
-| Tables of 4,096 keys, hits and misses | Fx | up to 23% slower <!-- speed: final run --> |
-| 60,000 consecutive IPv6 `/64`s | Fx | about 65 times faster <!-- speed: final run --> |
-| Plain prefixes | std | about the same <!-- speed: final run --> |
-| 1M IPv4 and IPv6 paths in one table | std | 1.6 to 1.8 times faster than `(IpNet, u32)` <!-- speed: final run --> |
+| Public IPv4 and IPv6 tables, hits and misses | Fx | from 9% faster to 12% slower |
+| 200,000 scattered IPv6 networks, hits | Fx | 12 to 15% slower |
+| The same in a std `HashMap`, hits | Fx | 20 to 21% slower |
+| 1M scattered IPv4 networks, hits | Fx | within 2% |
+| Scattered IPv4 and IPv6 networks, misses | Fx | 5 to 13% slower |
+| Tables of 4,096 keys, hits and misses | Fx | up to 23% slower |
+| 1M IPv4 and IPv6 paths in one table, hits | Fx | 2 to 6% slower than `(IpNet, u32)` |
+| 60,000 consecutive IPv6 `/64`s, hits | Fx | about 64 times faster |
+| IPv4 or IPv6 networks, hits | std | within about 4% |
+| 1M IPv4 and IPv6 paths in one table, hits | std | 1.6 to 1.8 times faster than `(IpNet, u32)` |
 
 - **Consecutive `/64`s** are so far apart because `ipnet` keys cluster there under Fx.
   `ipnet` with foldhash doesn't cluster, so switching hashers also fixes it.
 - **Paths with the std hasher** gain little in a table of one family. A faster hasher speeds
-  up both crates and removes the difference.
+  up both crates and removes the gain.
 
 Measured on x86-64 (Zen 4) with `rustc-hash` 2.1.4, in `hashbrown` tables unless the row says
-otherwise. Lookups on aarch64 haven't been timed, and
+otherwise. The
+[design](https://github.com/lance0/slash/blob/main/docs/design.md#result-for-v01) has the
+rules and the full report. Lookups on aarch64 haven't been timed, and
 [two key patterns](https://github.com/lance0/slash/blob/main/docs/design.md#known-weak-patterns)
 spread worse there in simulation.
 
