@@ -17,3 +17,4 @@ rustc-hash = "=2.1.4"
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

@@ -1,0 +1,10 @@
+name = "keys"
+defaultTargets = ["Keys", "vectors"]
+
+[[lean_lib]]
+name = "Keys"
+globs = ["Keys.+"]
+
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"

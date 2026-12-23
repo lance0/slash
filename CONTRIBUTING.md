@@ -20,6 +20,14 @@
 
 `just msrv` runs the tests on the minimum supported Rust version.
 
+These need extra tools, and only matter if you change a key or its hash words:
+
+| Command | What it does | Needs |
+|---|---|---|
+| `just kani` | Proves the Rust code for every input | [Kani](https://model-checking.github.io/kani/install-guide.html) 0.68.0 |
+| `just check-keys` | Checks the Lean proofs and replays their cases | [elan](https://github.com/leanprover/elan) |
+| `just fuzz identity` | Fuzzes one target for a minute | [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) and nightly Rust |
+
 ### Pre-commit hooks
 
 The hooks run formatting and Clippy on each commit and the tests before each push:
