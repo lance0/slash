@@ -167,7 +167,7 @@ The writes are the same on every platform. The digest depends on the hasher. Nei
 | **G1 Keys** | Every size in section 2 is a compile-time assertion. Every key decodes back from its words. The mutants in design section 3 all fail a test. |
 | **G2 Spread** | On 64-bit targets, with one pinned Fx version, every structured set is within the limits in design section 4, except the known patterns listed there. The hostile sets are run and reported. |
 | **G3 Memory** | Allocated table bytes are published against the tuple and `ipnet`, both families. Prefix tables are no larger. Path tables are smaller. |
-| **G4 Speed** | On public and scattered tables of 200,000 keys or more, slash is no more than 15% slower than `ipnet` under the same hasher, except for the one case listed in design section 6. On consecutive IPv6 `/64`s under Fx, it is at least 10 times faster. Both by the rules in design section 6. |
+| **G4 Speed** | On public and scattered `hashbrown` tables of 200,000 keys or more, slash is no more than 15% slower than `ipnet` under the same hasher, except for the one case listed in design section 6. On consecutive IPv6 `/64`s under Fx, it is at least 10 times faster. Both by the rules in design section 6. |
 | **G5 Publish** | README and docs match what was measured, losses included. Licenses in place. Package name checked again. |
 
 Two later steps have gates of their own. Neither blocks v0.1.

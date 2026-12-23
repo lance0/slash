@@ -245,7 +245,7 @@ A compiler that starts and ends between two samples is missed. A measurement the
 
 The report refuses a run that lacks a G4 cell, has an arm twice or too few rounds, or was not made by the three listed binaries. It then gives no verdict.
 
-G4 passes only if every one of its cells passes. One failed cell fails it. Without a public table it can't pass. Everything else is reported and has no limit. That includes small tables: at 4,096 keys, slash was up to 23% slower than `ipnet` in the runs described below. It also includes the standard library's `HashMap`: with Fx, hits on 200k scattered IPv6 prefixes were up to 24% slower there.
+G4 passes only if every one of its cells passes. One failed cell fails it. Without a public table it can't pass. Everything else is reported and has no limit. That includes small tables: at 4,096 keys, slash was up to 23% slower than `ipnet` in the runs described below. The cells for the standard library's `HashMap` are also reported and not gated, at any size: with Fx, slash was up to 24% slower there on hits in 200k scattered IPv6 prefixes.
 
 ### The one exception
 
