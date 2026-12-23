@@ -1,7 +1,8 @@
 # slash design
 
-**Status:** describes v0.1, which is not released yet · 2026-12-23
-**Contract:** [contract.md](contract.md) · **Build order:** [crate-map.md](crate-map.md)
+- **Status:** explains v0.1, the first release
+- **Contract:** [contract.md](contract.md)
+- **Build order:** [crate-map.md](crate-map.md)
 
 This file covers v0.1. Later releases are in the [roadmap](../ROADMAP.md).
 

@@ -1,8 +1,7 @@
 # Comparison
 
 slash does one job: it makes network prefixes and routes good hash map keys. It doesn't
-parse, iterate or do subnet math. v0.1 is being prepared and isn't
-published yet.
+parse, iterate or do subnet math. v0.1 is the first release.
 
 ## Which one to use
 

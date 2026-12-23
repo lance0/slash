@@ -1,12 +1,12 @@
 # slash v0.1 contract
 
-**Status:** defines v0.1, which is not released yet · 2026-12-23
-**Names:** project and repository `slash` · package `slash-hash` · import `slash_hash`
-**Tagline:** Hashing for network keys
+- **Status:** defines v0.1, the first release
+- **Names:** project and repository `slash`, package `slash-hash`, import `slash_hash`
+- **Tagline:** Hashing for network keys
 
 slash gives Rust programs checked keys for IPv6 and IPv4 addresses, prefixes and routes. They work in any Rust map with any hasher.
 
-Build v0.1 from this file. The [design](design.md) says why, and how to measure it. The [crate map](crate-map.md) says what to build, in what order. The [roadmap](../ROADMAP.md) is a proposal, and nothing in it belongs in v0.1.
+This page says what you can rely on in v0.1: the keys, the API, what each key feeds a hasher, and the gates for the release. The [design](design.md) says why, and how it is measured. The [crate map](crate-map.md) shows how the code is laid out and was built. The [roadmap](../ROADMAP.md) is a proposal, and nothing in it is part of v0.1.
 
 ## 1. What v0.1 promises
 
@@ -137,7 +137,7 @@ Each key writes a first word with `Hasher::write_u64`, then at most one more wri
 Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 
 - `addr` is the IPv4 address as a number, first octet highest.
-- "The address" is one `Hasher::write` of the 16 octets in network order. design section 2 says why it is not split into words.
+- "The address" is one `Hasher::write` of the 16 octets in network order. [Design section 2](design.md#2-decisions) says why it is not split into words.
 - The enums write exactly what the key inside them writes. Implement their `Hash` by hand, because a derived one adds a discriminant. The enum's 4 or 6 is never hashed.
 - The tag is written in single-family tables too. Without it, the address `0.0.0.24` and the prefix `0.0.0.0/24` would be the same word.
 
@@ -192,5 +192,3 @@ In practice, if someone you don't trust can choose the keys, use a randomly seed
 - [rustc-hash source](https://github.com/rust-lang/rustc-hash/blob/main/src/lib.rs), the Fx hasher
 - [hashbrown](https://github.com/rust-lang/hashbrown), the table behind std's `HashMap`
 - [ipnet source](https://docs.rs/ipnet/latest/src/ipnet/ipnet.rs.html)
-
-On 2026-12-23 crates.io had an unrelated `slash` package, and `slash-hash` was free. Check again before publishing.

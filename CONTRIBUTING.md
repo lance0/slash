@@ -42,9 +42,11 @@ just install-hooks
 
 ## What to build
 
-The [contract](docs/contract.md) defines v0.1, and the [crate map](docs/crate-map.md) splits
-it into slices. The [roadmap](ROADMAP.md) isn't open for work yet.
-Please open an issue before starting anything outside the current slice.
+v0.1 is released. Fixes and documentation are welcome. Please open an issue first for a new
+key, or for anything from the [roadmap](ROADMAP.md).
+
+The [contract](docs/contract.md) defines v0.1, and the [crate map](docs/crate-map.md) shows
+where the code lives.
 
 - `slash-hash` has no dependencies, no features and no unsafe code.
 - Changing a key's identity, size or hash words means changing the contract first.

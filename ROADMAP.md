@@ -1,14 +1,14 @@
 # slash roadmap
 
-[v0.1](docs/contract.md) is being prepared for release.
+[v0.1](docs/contract.md) is the first release.
 
-**Everything here is a proposal.** Each release has a reason to exist, a condition to start and its own identity rules. Skip a release if nobody needs it. The numbers show a suggested order.
+**Everything after it is a proposal.** Each release has a reason to exist, a condition to start and its own identity rules. Skip a release if nobody needs it. The numbers show a suggested order.
 
 ## Releases
 
 | Release | Adds | For | Start when |
 |---|---|---|---|
-| **v0.1 Core** | Addresses, prefixes and paths | Route tables, per-network counters | Now |
+| **v0.1 Core** | Addresses, prefixes and paths | Route tables, per-network counters | Released |
 | **v0.2 Everyday IPv6 and IPv4** | Scoped IPv6 addresses, parsing, ordering, `serde` and `ipnet` conversions | Any service that reads config or logs | v0.1 is published and used in one real program |
 | **v0.3 VPN** | Route distinguishers, VPN prefixes and paths | BGP speakers, route reflectors | A real VPN table wants them |
 | **v0.4 Flows** | 5-tuples, two-way conversations, IPv6 flow-label keys | Flow collectors, load balancers, DDoS tools | One such program will try them |

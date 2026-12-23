@@ -1,12 +1,12 @@
 # Releasing slash
 
 Only `slash-hash` is published. Steps marked **owner** need the owner's go and their
-crates.io or GitHub account. The commands use 0.1.0 as the example version.
+crates.io or GitHub account. The commands use 0.1.1 as the example version.
 
 ## 1. Check
 
-1. Every v0.1 gate in [contract section 5](contract.md#5-gates) is closed, and CI is green
-   on `main`.
+1. CI is green on `main`, and the gates in [contract section 5](contract.md#5-gates) still
+   hold.
 2. Run the local checks:
    ```bash
    just check
@@ -18,12 +18,8 @@ crates.io or GitHub account. The commands use 0.1.0 as the example version.
    the README's speed table from its report.
 3. If a key or its hash words changed since the last release, also run `just big-endian`,
    `just kani`, `just check-keys` and `just fuzz identity`.
-4. **First release only:** check that the name is still free. This should find nothing:
-   ```bash
-   cargo info slash-hash --registry crates-io
-   ```
-5. **Later releases:** check that the version number fits the API changes. This compares
-   with the latest version on crates.io, so it can't run before the first release:
+4. Check that the version number fits the API changes. This compares with the latest version
+   on crates.io:
    ```bash
    cargo install --locked cargo-semver-checks
    cargo semver-checks -p slash-hash
@@ -32,15 +28,13 @@ crates.io or GitHub account. The commands use 0.1.0 as the example version.
 
 ## 2. Prepare the release pull request
 
-1. Set `version` under `[workspace.package]` in `Cargo.toml`. For the first release it is
-   already 0.1.0. After a change, run `cargo check --workspace`, and `cargo check` in
-   `crates/slash-hash/fuzz`, to update both lock files.
-2. In `CHANGELOG.md`, rename `[Unreleased]` to `[0.1.0] - YYYY-MM-DD` and add an empty
-   `[Unreleased]` above it.
-3. **First release only:**
-   - Update the status lines in `README.md`, `ROADMAP.md`, `docs/comparison.md`,
-     `docs/contract.md`, `docs/design.md` and `docs/crate-map.md`.
-   - Add the crates.io and docs.rs badges to `README.md`. They work once the crate is up.
+1. Set `version` under `[workspace.package]` in `Cargo.toml`. Then run
+   `cargo check --workspace`, and `cargo check` in `crates/slash-hash/fuzz`, to update both
+   lock files.
+2. In `CHANGELOG.md`, rename `[Unreleased]` to `[0.1.1] - YYYY-MM-DD` and add an empty
+   `[Unreleased]` above it. At the bottom, add a link for the new version and start the
+   `[Unreleased]` link from its tag.
+3. Check that the status lines in `README.md`, `ROADMAP.md` and `docs/` are still true.
 4. Run `just check` again. **Owner:** merge.
 
 The README on crates.io is the copy inside the package, and it can't change until the next
@@ -61,13 +55,13 @@ Work from a clean checkout of the merged commit on `main`.
    ```
 3. **Owner:** tag the same commit and push the tag:
    ```bash
-   git tag -a v0.1.0 -m "slash-hash 0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.1.1 -m "slash-hash 0.1.1"
+   git push origin v0.1.1
    ```
 4. **Owner:** create the GitHub release. Copy that version's changelog section into
    `../NOTES.md` first, outside the repository:
    ```bash
-   gh release create v0.1.0 --verify-tag --title "slash-hash 0.1.0" --notes-file ../NOTES.md
+   gh release create v0.1.1 --verify-tag --title "slash-hash 0.1.1" --notes-file ../NOTES.md
    ```
 
 ## 4. Afterwards
@@ -77,7 +71,6 @@ Work from a clean checkout of the merged commit on `main`.
 2. In a new project, run `cargo add slash-hash` and build the first README example.
 3. **Owner, once:** set up
    [trusted publishing](https://crates.io/docs/trusted-publishing), so later versions need no
-   stored token. The first version has to be published by hand. After that, add the
-   repository and workflow name in the crate's settings, and add a release workflow with
-   `id-token: write` that uses `rust-lang/crates-io-auth-action`. That workflow then does the
-   publish step.
+   stored token. Add the repository and workflow name in the crate's settings, and add a
+   release workflow with `id-token: write` that uses `rust-lang/crates-io-auth-action`. That
+   workflow then does the publish step.
