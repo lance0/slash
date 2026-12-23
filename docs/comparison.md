@@ -55,7 +55,7 @@ host bits or clear them.
 
 | Software | Approach |
 |---|---|
-| [rustbgpd](https://github.com/lance0/rustbgpd/blob/v0.89.1/crates/wire/src/nlri.rs) | Clears host bits when a prefix is built, and hashes IPv6 addresses as bytes so that consecutive networks don't cluster under Fx. The main unicast index is a prefix trie for each family |
+| [rustbgpd](https://github.com/lance0/rustbgpd/blob/v0.89.1/crates/wire/src/nlri.rs) | Clears host bits when a prefix is built, and hashes IPv6 addresses as bytes so that consecutive networks don't cluster under Fx. Best routes are in a hash map, and per-peer prefix indexes are tries, one for each family |
 | [FRR](https://github.com/FRRouting/frr/blob/master/lib/prefix.c) | Copies the prefix into a zeroed struct before hashing, so padding never matters |
 | [BIRD](https://gitlab.nic.cz/labs/bird/-/blob/master/lib/net.h) | Hashes the address, then mixes in the prefix length |
 | [GoBGP](https://github.com/osrg/gobgp/blob/master/internal/pkg/table/table.go) | Hashes the address and length bytes, with the route distinguisher first for VPN routes |

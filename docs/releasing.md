@@ -65,9 +65,9 @@ Work from a clean checkout of the merged commit on `main`.
    git push origin v0.1.0
    ```
 4. **Owner:** create the GitHub release. Copy that version's changelog section into
-   `NOTES.md` first, outside the repository:
+   `../NOTES.md` first, outside the repository:
    ```bash
-   gh release create v0.1.0 --verify-tag --title "slash-hash 0.1.0" --notes-file NOTES.md
+   gh release create v0.1.0 --verify-tag --title "slash-hash 0.1.0" --notes-file ../NOTES.md
    ```
 
 ## 4. Afterwards
