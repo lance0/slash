@@ -54,13 +54,16 @@ host bits or clear them.
 
 | Software | Approach |
 |---|---|
+| [rustbgpd](https://github.com/lance0/rustbgpd/blob/v0.89.1/crates/wire/src/nlri.rs) | Clears host bits when a prefix is built, and hashes IPv6 addresses as bytes so that neighbors don't cluster under Fx. The main unicast index is a prefix trie for each family |
 | [FRR](https://github.com/FRRouting/frr/blob/master/lib/prefix.c) | Copies the prefix into a zeroed struct before hashing, so padding never matters |
 | [BIRD](https://gitlab.nic.cz/labs/bird/-/blob/master/lib/net.h) | Hashes the address, then mixes in the prefix length |
 | [GoBGP](https://github.com/osrg/gobgp/blob/master/internal/pkg/table/table.go) | Hashes the address and length bytes, with the route distinguisher first for VPN routes |
 | [Linux eBPF hash maps](https://github.com/torvalds/linux/blob/master/kernel/bpf/hashtab.c) | Hash and compare the raw key bytes, padding included |
 
+rustbgpd is by the same author as slash.
+
 They all need the same things: one form per network, the full prefix length in the key,
 and no stray padding. slash builds those into the key type.
 
-Compared on 2026-12-23 with `ipnet` 2.12, `cidr` 0.3.2, `ip_network` 0.4.1 and `rustc-hash`
-2.1.4. Corrections are welcome as issues.
+Compared on 2026-12-23 with `ipnet` 2.12, `cidr` 0.3.2, `ip_network` 0.4.1, `rustc-hash`
+2.1.4 and rustbgpd 0.89.1. Corrections are welcome as issues.

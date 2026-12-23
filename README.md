@@ -116,7 +116,7 @@ others. These are early results, and a final run will replace them before the re
 | Public IPv4 and IPv6 tables, hits and misses | Fx | from 12% faster to 13.5% slower <!-- speed: final run --> |
 | Scattered IPv6 networks, hits | Fx | 11 to 17% slower <!-- speed: final run --> |
 | 200,000 scattered IPv6 networks in a std `HashMap`, hits | Fx | 19 to 24% slower <!-- speed: final run --> |
-| Tables of 4,096 keys | Fx | up to 23% slower <!-- speed: final run --> |
+| Tables of 4,096 keys, hits and misses | Fx | up to 23% slower <!-- speed: final run --> |
 | 60,000 consecutive IPv6 `/64`s | Fx | about 65 times faster <!-- speed: final run --> |
 | Plain prefixes | std | about the same <!-- speed: final run --> |
 | 1M IPv4 and IPv6 paths in one table | std | 1.6 to 1.8 times faster than `(IpNet, u32)` <!-- speed: final run --> |
