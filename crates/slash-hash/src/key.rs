@@ -35,6 +35,16 @@ debug_as_display!(V6Addr V4Addr V6Prefix V4Prefix V6Path V4Path Addr Prefix Path
 ///
 /// Link-local addresses are not unique across interfaces. Use `(interface, V6Addr)` for
 /// those.
+///
+/// ```
+/// use slash_hash::V6Addr;
+/// use std::collections::HashSet;
+///
+/// let mut seen = HashSet::new();
+/// assert!(seen.insert(V6Addr::new("2001:db8::1".parse()?)));
+/// assert!(!seen.insert(V6Addr::new("2001:db8:0::1".parse()?)));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V6Addr([u8; 16]);
@@ -71,6 +81,16 @@ impl fmt::Display for V6Addr {
 }
 
 /// An IPv4 address.
+///
+/// ```
+/// use slash_hash::V4Addr;
+/// use std::collections::HashMap;
+///
+/// let mut names = HashMap::new();
+/// names.insert(V4Addr::new("192.0.2.1".parse()?), "router");
+/// assert_eq!(names[&V4Addr::new("192.0.2.1".parse()?)], "router");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V4Addr([u8; 4]);
@@ -110,6 +130,20 @@ impl fmt::Display for V4Addr {
 ///
 /// An IPv4-mapped address such as `::ffff:192.0.2.1` stays IPv6. If your input mixes
 /// both forms, call [`IpAddr::to_canonical`](core::net::IpAddr::to_canonical) first.
+///
+/// ```
+/// use slash_hash::{PrefixError, V6Prefix};
+///
+/// // Two addresses in one network give one key.
+/// let key = V6Prefix::new("2001:db8::1".parse()?, 64)?;
+/// assert_eq!(key, V6Prefix::new("2001:db8::2".parse()?, 64)?);
+/// assert_eq!(key.to_string(), "2001:db8::/64");
+///
+/// // `strict` refuses host bits, which are probably a typo in a config file.
+/// let typo = V6Prefix::strict("2001:db8::1".parse()?, 64);
+/// assert_eq!(typo, Err(PrefixError::HostBitsSet));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V6Prefix {
@@ -171,6 +205,18 @@ impl fmt::Display for V6Prefix {
 }
 
 /// An IPv4 network: an address with its host bits cleared, and a length from 0 to 32.
+///
+/// ```
+/// use slash_hash::{PrefixError, V4Prefix};
+///
+/// let key = V4Prefix::new("192.0.2.1".parse()?, 24)?;
+/// assert_eq!(key, V4Prefix::new("192.0.2.0".parse()?, 24)?);
+///
+/// // A bad length is an error. It is never clamped.
+/// let bad = V4Prefix::new("192.0.2.0".parse()?, 33);
+/// assert_eq!(bad, Err(PrefixError::LengthOutOfRange { len: 33, max: 32 }));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V4Prefix {
@@ -241,6 +287,19 @@ impl fmt::Display for V4Prefix {
 ///
 /// Path IDs are only unique per sender. A table that holds more than one peer needs the
 /// peer in the key: `(peer, V6Path)`. "No path ID" is a [`V6Prefix`] and not path ID zero.
+///
+/// ```
+/// use slash_hash::{V6Path, V6Prefix};
+/// use std::collections::HashMap;
+///
+/// // Two routes to one network, from one peer.
+/// let network = V6Prefix::new("2001:db8::".parse()?, 32)?;
+/// let mut next_hops = HashMap::new();
+/// next_hops.insert(V6Path::new(network, 1), "fe80::1");
+/// next_hops.insert(V6Path::new(network, 2), "fe80::2");
+/// assert_eq!(next_hops[&V6Path::new(network, 2)], "fe80::2");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V6Path {
@@ -286,6 +345,17 @@ impl fmt::Display for V6Path {
 ///
 /// Path IDs are only unique per sender. A table that holds more than one peer needs the
 /// peer in the key: `(peer, V4Path)`. "No path ID" is a [`V4Prefix`] and not path ID zero.
+///
+/// ```
+/// use slash_hash::{V4Path, V4Prefix};
+///
+/// let network = V4Prefix::new("192.0.2.0".parse()?, 24)?;
+/// let route = V4Path::new(network, 7);
+/// assert_eq!(route.prefix(), network);
+/// assert_eq!(route.path_id(), 7);
+/// assert_eq!(size_of::<V4Path>(), 9);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V4Path {
@@ -332,9 +402,6 @@ impl fmt::Display for V4Path {
 macro_rules! either_family {
     ($(#[$doc:meta])* $name:ident, $v4:ident, $v6:ident) => {
         $(#[$doc])*
-        ///
-        /// It is as large as its IPv6 side. A table that holds one family should use that
-        /// family's type.
         #[derive(Clone, Copy, PartialEq, Eq)]
         #[repr(u8)]
         pub enum $name {
@@ -379,18 +446,58 @@ macro_rules! either_family {
 
 either_family!(
     /// An address of either family.
+    ///
+    /// It is as large as its IPv6 side. A table that holds one family should use that
+    /// family's type.
+    ///
+    /// ```
+    /// use slash_hash::Addr;
+    /// use std::net::IpAddr;
+    ///
+    /// // `to_canonical` turns an IPv4-mapped IPv6 address into plain IPv4.
+    /// let client: IpAddr = "::ffff:192.0.2.1".parse()?;
+    /// let key = Addr::from(client.to_canonical());
+    /// assert_eq!(key.to_string(), "192.0.2.1");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     Addr,
     V4Addr,
     V6Addr
 );
 either_family!(
     /// A prefix of either family.
+    ///
+    /// It is as large as its IPv6 side. A table that holds one family should use that
+    /// family's type.
+    ///
+    /// ```
+    /// use slash_hash::{Prefix, V4Prefix, V6Prefix};
+    /// use std::collections::HashSet;
+    ///
+    /// let mut blocked: HashSet<Prefix> = HashSet::new();
+    /// blocked.insert(V4Prefix::new("192.0.2.0".parse()?, 24)?.into());
+    /// blocked.insert(V6Prefix::new("2001:db8::".parse()?, 32)?.into());
+    /// assert!(blocked.contains(&V4Prefix::new("192.0.2.9".parse()?, 24)?.into()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     Prefix,
     V4Prefix,
     V6Prefix
 );
 either_family!(
     /// A route of either family.
+    ///
+    /// It is as large as its IPv6 side. A table that holds one family should use that
+    /// family's type.
+    ///
+    /// ```
+    /// use slash_hash::{Path, V6Path, V6Prefix};
+    ///
+    /// let network = V6Prefix::new("2001:db8::".parse()?, 32)?;
+    /// let route = Path::from(V6Path::new(network, 7));
+    /// assert_eq!(route.to_string(), "2001:db8::/32 path 7");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     Path,
     V4Path,
     V6Path

@@ -16,6 +16,25 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! # Which key to use
+//!
+//! | You look up | One family | Both families in one table |
+//! |---|---|---|
+//! | Addresses | [`V6Addr`], [`V4Addr`] | [`Addr`] |
+//! | Networks | [`V6Prefix`], [`V4Prefix`] | [`Prefix`] |
+//! | Routes with a path ID (Add-Path) | [`V6Path`], [`V4Path`] | [`Path`] |
+//!
+//! Prefer one table per family. [`Addr`], [`Prefix`] and [`Path`] are as large as their
+//! IPv6 side, so IPv4 entries take far more memory in them.
+//!
+//! Build a prefix with `new` for received routes, which clears the host bits. Use `strict`
+//! for config, where host bits are probably a typo.
+//!
+//! # Hash words
+//!
+//! What each key feeds a hasher is documented and tested. It is not a storage or wire
+//! format, and it may change before 1.0.
+//!
 //! # Security
 //!
 //! slash provides no additional collision-resistance guarantee; security depends on the
@@ -31,7 +50,7 @@ mod key;
 pub use error::PrefixError;
 pub use key::{Addr, Path, Prefix, V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix};
 
-/// Compiles and runs the README example with the doc tests.
+/// Compiles and runs the README examples with the doc tests.
 #[cfg(doctest)]
 #[doc = include_str!("../../../README.md")]
 struct Readme;
