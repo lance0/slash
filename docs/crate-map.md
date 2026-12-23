@@ -15,11 +15,12 @@ slash/
 ├── CONTRIBUTING.md  CHANGELOG.md  ROADMAP.md  SECURITY.md
 ├── LICENSE-MIT  LICENSE-APACHE
 ├── justfile                   local checks
-├── .github/workflows/ci.yml
+├── .github/workflows/         ci, fuzz and proofs
 ├── assets/                    README banner and mascot
 ├── docs/
 │   ├── README.md              index
 │   └── contract.md  design.md  crate-map.md  comparison.md
+├── formal/keys/               Lean model, proofs and case writer
 └── crates/
     ├── slash-hash/            the only published crate
     │   ├── Cargo.toml
@@ -32,7 +33,9 @@ slash/
     │   └── tests/
     │       ├── encoding.rs    vectors, round trip, enums
     │       ├── keys.rs        construction and errors
-    │       └── maps.rs        model test, all-collide hasher, hostile set
+    │       ├── maps.rs        model test, all-collide hasher, hostile set
+    │       ├── model.rs       replay of the Lean cases
+    │       └── proofs.rs      Kani proofs
     └── slash-lab/             slice 3, publish = false
         ├── Cargo.toml
         └── src/

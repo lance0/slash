@@ -52,6 +52,14 @@ msrv:
 fuzz target seconds="60":
     cd crates/slash-hash && cargo +nightly fuzz run --sanitizer none {{target}} -- -max_total_time={{seconds}}
 
+# Check the key proofs in Lean and replay the spec's cases through the library.
+check-keys:
+    bash formal/keys/check.sh
+
+# Prove the Rust constructors, equality and hashing with Kani.
+kani:
+    cargo kani -p slash-hash --tests
+
 # Install the configured pre-commit and pre-push hooks.
 install-hooks:
     prek install

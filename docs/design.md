@@ -64,6 +64,13 @@ It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x h
 
 **Fuzzing.** Two targets compare the keys with an independent model. `identity` checks that two keys are equal, and feed a hasher the same input, only if they mean the same thing. `map` runs random operations on a real map. Neither depends on the exact words, so the vectors and the round trip still have to check those.
 
+**Proofs.** Two tools, because each covers what the other can't.
+
+- **Kani checks the Rust code** for every address, length and path ID: the constructors match the contract, and two keys are equal exactly when their writes are.
+- **Lean checks the contract itself.** [The model](../formal/keys/README.md) proves that no two keys share their writes, and that a later key with an unused tag can't clash with today's. Generated cases are replayed through the library.
+
+Neither says anything about spread or speed. Different writes can still get the same digest.
+
 ## 4. Spread tests
 
 Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. Record the Rust version too, because the tuple and `ipnet` words come from the standard library. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
