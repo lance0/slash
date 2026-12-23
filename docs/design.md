@@ -44,7 +44,7 @@ Random digests would start in about 3,223 slots. With the standard library's def
 3. A run of `/20`s, written as two plain words, differs only from bit 44 of the first upward. Those bits can never reach the tag, so every key gets the same one.
 4. Fx treats bytes differently. For 16 of them it multiplies the two halves, each mixed with a constant, and folds the 128-bit product. Every input bit can then reach the tag and the slot.
 
-The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none.
+The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none. Those runs used control groups of 16. Section 4 has the results for groups of 8.
 
 It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x hashes bytes in another way, so nothing here is claimed for it. On 32-bit targets Fx multiplies and finishes differently, so nothing is claimed for them either. The keys still work in both.
 
@@ -75,6 +75,8 @@ Neither says anything about spread or speed. Different writes can still get the 
 
 Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. Record the Rust version too, because the tuple and `ipnet` words come from the standard library. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
 
+**Group width changes the result.** hashbrown reads control bytes in groups: 16 at a time on x86-64 and 8 on aarch64. A lookup that finds its key in one group of 16 may need two groups of 8. The lab simulates both widths on any machine. It counts groups and not time, and lookups on aarch64 have not been timed.
+
 ### Structured sets, with limits
 
 - Sequential IPv6 at `/20`, `/24`, `/29`, `/32`, `/36`, `/40`, `/44`, `/48`, `/56`, `/64`, `/96` and `/128`.
@@ -88,17 +90,34 @@ Repeat each sequential set from a dozen random starting addresses, about 60,000 
 
 | Measure | Limit |
 |---|---|
-| Mean probe groups per lookup | 1.10× random |
+| Mean probe groups per hit | 1.10× random |
 | 99th percentile | random + 1 group |
-| Longest, at 50% and 75% only | random + 4 groups |
-| False tag matches per lookup | random + 0.05 |
+| Longest, at 50% and 75% only | random + 64 slots: 4 groups of 16, or 8 groups of 8 |
+| False tag matches per hit | random + 0.05 |
 | Two keys with the same 64-bit digest | none |
 
 For a set under 1,000 keys, such as one address at every length, check only the longest probe and that no digest repeats. The averages are too noisy.
 
+**The limits are for hits.** False tag matches on misses are printed without a limit. Under Fx with groups of 16, the worst are +0.29 per miss, for sequential IPv4 addresses and for one IPv4 prefix with many path IDs.
+
 Run the same sets with the standard library's `DefaultHasher`. **It must pass too.** If it doesn't, the limits are too tight and not the encoding. An early limit of 2 extra groups for the longest probe failed that way, because an ordinary random hash broke it now and then by chance.
 
-If a set fails, fix the encoding. Don't wave it through on a good timing.
+**The longest-probe limit changed after a run.** It was random + 4 groups at either width. In tables of random digests at 75% load, 97 of 20,000 broke that with groups of 8, and 3 of 20,000 with groups of 16. One set under `DefaultHasher` broke it too, with groups of 8. Under the new limit, 1 of the 20,000 with groups of 8 does. Counting slots gives both widths the same distance, and leaves the limit for groups of 16 as it was.
+
+### Known weak patterns
+
+Two sets break a limit under Fx (rustc-hash 2.1.4) with groups of 8, from all 12 starting addresses. These are the worst results:
+
+| Set | Mean probe groups, limit 1.10× | 99th percentile, limit + 1 |
+|---|---|---|
+| Sequential IPv4 `/32` networks | 1.413× random | random + 2 groups |
+| One IPv6 `/48` with many path IDs | 1.605× random | random + 2 groups |
+
+Both stay within the other limits, and within every limit with groups of 16. The tuple and `ipnet` keys pass both sets at either width.
+
+**Why v0.1 keeps them.** Writing whole keys as bytes removes both patterns, but it costs more on ordinary tables. In a run on x86-64 with rustc-hash 2.1.4, taking medians of three builds, IPv4 hits on a public table went from 5 to 8% slower than `ipnet` to 17 to 27% slower.
+
+**The rule for a failure.** A known pattern needs an entry here with its cost, and the owner's agreement. The lab lists the same patterns, and fails if a listed one starts to pass or gets worse than its entry, so the list stays current. For any other failure, fix the encoding.
 
 ### Hostile sets, reported and kept from day one
 
@@ -136,7 +155,7 @@ One round, and one follow-up only if the first names a specific reason. Compare 
 
 ### Memory
 
-Count allocated bytes with a counting allocator. A hashbrown set takes `buckets × (key size + 1) + 16` bytes, so the results should match this table exactly. For 1M IPv4 and 200k IPv6 entries in a set:
+Count allocated bytes with a counting allocator. A hashbrown set takes `buckets × (key size + 1) + group` bytes, where `group` is how many control bytes it reads at once: 16 on x86-64 and 8 on aarch64. The results should match this table exactly. For 1M IPv4 and 200k IPv6 entries in a set:
 
 | Key | IPv4, 1M | IPv6, 200k |
 |---|---|---|
@@ -192,6 +211,8 @@ Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys
 - The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point.
 - A win or loss counts only past that bar in every build. Rerun a loss once from scratch before calling it real, because one unlucky cell in a long list is likely.
 - Report every cell, with the losses and the rejected runs.
+
+**The 15% in gate G4 was chosen after an exploratory run.** That run can't count toward the gate. Slice 4 must meet it with fresh runs.
 
 ## 7. Later: rustbgpd
 

@@ -3,6 +3,18 @@
 version = 4
 
 [[package]]
+name = "hashbrown"
+version = "0.17.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "ipnet"
+version = "2.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13,4 +25,14 @@ name = "slash-hash"
 version = "0.1.0"
 dependencies = [
  "rustc-hash",
+]
+
+[[package]]
+name = "slash-lab"
+version = "0.1.0"
+dependencies = [
+ "hashbrown",
+ "ipnet",
+ "rustc-hash",
+ "slash-hash",
 ]

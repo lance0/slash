@@ -18,7 +18,8 @@
    just check
    ```
 
-`just msrv` runs the tests on the minimum supported Rust version.
+`just msrv` runs the tests on the minimum supported Rust version. `just lab` measures how keys
+spread and how many bytes tables take.
 
 These need extra tools, and only matter if you change a key or its hash words:
 

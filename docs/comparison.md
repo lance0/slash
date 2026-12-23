@@ -10,7 +10,7 @@ published yet.
 |---|---|
 | Parse, split, combine or iterate networks | [`ipnet`](https://crates.io/crates/ipnet) or [`cidr`](https://crates.io/crates/cidr) |
 | Find the longest matching prefix | [`prefix-trie`](https://crates.io/crates/prefix-trie) or [`ip_network_table`](https://crates.io/crates/ip_network_table) |
-| Look up exact IPv6 prefixes with a fast hasher such as Fx | slash |
+| Look up runs of neighboring IPv6 networks, such as consecutive `/64`s, with Fx | slash |
 | Store many routes with Add-Path IDs in a hash map | slash |
 | Count per network with the standard hasher | Any of these. `cidr` or slash gives each network one key |
 
@@ -37,6 +37,13 @@ host bits or clear them.
   as `192.0.2.1/24`. As a map key, that makes two entries for one network.
 - **The spread row is about Fx on 64-bit machines.** The standard library's default hasher
   spreads all four well.
+- **Another hasher also fixes the clustering.** In an early run on x86-64, `ipnet` keys with
+  foldhash, hashbrown's default, looked up consecutive `/64`s about as fast as slash keys.
+  slash helps when you want Fx, or don't control which hasher is used.
+- **slash isn't always faster.** In an early run on x86-64 with `rustc-hash` 2.1.4, IPv4
+  hits on a public table were 5 to 8% slower than with `ipnet`. Two patterns also spread
+  worse than `ipnet` in simulated aarch64 tables. The design lists these
+  [known weak patterns](design.md#known-weak-patterns).
 - **Path sizes** are for a prefix next to a `u32`. The extra bytes are alignment padding.
 
 ## How routers and kernels do it
