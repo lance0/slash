@@ -1,7 +1,7 @@
 # Slash
 
 <p align="center">
-  <img src="assets/slash-banner.png" alt="Slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="800">
+  <img src="assets/slash-banner.png" alt="Slash: hashing for network keys. A pixel-art hedgehog in a top hat plays guitar." width="600">
 </p>
 
 Hashing for network keys: checked IPv6 and IPv4 address, prefix and route keys
@@ -29,18 +29,19 @@ them up.
 
 | File | What it covers |
 |---|---|
-| [SPEC.md](docs/SPEC.md) | The v0.1 contract, then the roadmap |
-| [DESIGN.md](docs/DESIGN.md) | Reasons, tests and measurement rules |
-| [CRATE_MAP.md](docs/CRATE_MAP.md) | Layout and build order |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Setup, checks and pull requests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history |
+| [Contract](docs/contract.md) | Keys, API and hash words for v0.1 |
+| [Design](docs/design.md) | Reasons, tests and measurement rules |
+| [Crate map](docs/crate-map.md) | Layout and build order |
+| [Roadmap](ROADMAP.md) | Proposed releases after v0.1 |
+| [Contributing](CONTRIBUTING.md) | Setup, checks and pull requests |
+| [Changelog](CHANGELOG.md) | Release history |
 
 ## Security
 
 Slash provides no additional collision-resistance guarantee; security depends on
 the chosen hasher and workload. If someone you don't trust can choose the keys, use
 a randomly seeded hasher built for that, such as the standard library's default.
-See [SPEC section 6](docs/SPEC.md#6-security) and the [security policy](SECURITY.md).
+See [contract section 6](docs/contract.md#6-security) and the [security policy](SECURITY.md).
 
 ## License
 

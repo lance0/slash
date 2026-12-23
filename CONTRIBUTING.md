@@ -31,13 +31,13 @@ just install-hooks
 
 ## What to build
 
-[SPEC.md](docs/SPEC.md) Part 1 is the contract for v0.1, and Part 2 is a roadmap that
-isn't open for work yet. [CRATE_MAP.md](docs/CRATE_MAP.md) splits v0.1 into slices.
+The [contract](docs/contract.md) defines v0.1, and the [crate map](docs/crate-map.md) splits
+it into slices. The [roadmap](ROADMAP.md) isn't open for work yet.
 Please open an issue before starting anything outside the current slice.
 
 - `slash-hash` has no dependencies, no features and no unsafe code.
-- Changing a key's identity, size or hash words means changing the SPEC first.
-- Tests decode hash words with their own decoder, written from SPEC section 4.
+- Changing a key's identity, size or hash words means changing the contract first.
+- Tests decode hash words with their own decoder, written from contract section 4.
 - Performance and spread claims name the hasher, its version and the target, and
   report losses too.
 
