@@ -107,7 +107,7 @@ pub enum PrefixError {
 ```
 
 - Every key is `Copy + Eq + Hash + Debug + Display`. `Debug` prints the same text as `Display`: `2001:db8::/32`, `2001:db8::/32 path 7`.
-- `PrefixError` implements `Display` and `core::error::Error`.
+- `PrefixError` is `Copy + Eq + Debug`, and implements `Display` and `core::error::Error`.
 - Fields are private.
 - Use `new` for received routes, where [RFC 4271](https://www.rfc-editor.org/rfc/rfc4271.html), section 4.3, calls the trailing bits irrelevant. Use `strict` for config, where they are probably a typo.
 
@@ -123,41 +123,41 @@ routes.insert(V6Path::new(V6Prefix::new(net, 48)?, 7).into(), id);
 
 ## 4. Hash encoding
 
-Each key writes one to three `u64` words with `Hasher::write_u64`, and nothing else. **The first word always carries the tag in its top 8 bits.** The tag names the type and fixes the word count.
+Each key writes a first word with `Hasher::write_u64`, then at most one more write. **The first word always carries the tag in its top 8 bits.** The tag names the type and fixes what follows.
 
 | Tag | Type | First word, below the tag | Then |
 |---|---|---|---|
 | 1 | `V4Addr` | `addr` | |
-| 2 | `V6Addr` | `0` | `fold(hi)`, `fold(lo)` |
+| 2 | `V6Addr` | `0` | the address |
 | 3 | `V4Prefix` | `addr << 6 \| len` | |
-| 4 | `V6Prefix` | `len` | `fold(hi)`, `fold(lo)` |
-| 5 | `V4Path` | `addr << 6 \| len` | `path_id` |
-| 6 | `V6Path` | `path_id << 8 \| len` | `fold(hi)`, `fold(lo)` |
+| 4 | `V6Prefix` | `len` | the address |
+| 5 | `V4Path` | `addr << 6 \| len` | `path_id`, with `write_u64` |
+| 6 | `V6Path` | `path_id << 8 \| len` | the address |
 
 Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 
-- `addr` is the IPv4 address as a number, first octet highest. `hi` and `lo` are the two halves of the IPv6 address, read the same way.
-- `fold(w) = w ^ (w >> 32)`. It loses nothing, because applying it twice gives `w` back. design section 2 says which hasher it is for.
+- `addr` is the IPv4 address as a number, first octet highest.
+- "The address" is one `Hasher::write` of the 16 octets in network order. design section 2 says why it is not split into words.
 - The enums write exactly what the key inside them writes. Implement their `Hash` by hand, because a derived one adds a discriminant. The enum's 4 or 6 is never hashed.
 - The tag is written in single-family tables too. Without it, the address `0.0.0.24` and the prefix `0.0.0.0/24` would be the same word.
 
 ### Test vectors
 
-Unchanged since round 2.
+`u64` words are 16 hex digits. IPv6 addresses are shown as one 16-byte write.
 
-| Key | Words |
+| Key | Writes |
 |---|---|
 | `192.0.2.1` | `01000000c0000201` |
-| `2001:db8::1` | `0200000000000000 20010db820010db8 0000000000000001` |
+| `2001:db8::1` | `0200000000000000`, `20010db8000000000000000000000001` |
 | `0.0.0.0/0` | `0300000000000000` |
 | `192.0.2.0/24` | `0300003000008018` |
-| `::/0` | `0400000000000000 0000000000000000 0000000000000000` |
-| `2001:db8::/32` | `0400000000000020 20010db820010db8 0000000000000000` |
-| `192.0.2.0/24` path 7 | `0500003000008018 0000000000000007` |
-| `2001:db8::/32` path 7 | `0600000000000720 20010db820010db8 0000000000000000` |
-| `2001:db8::/32` path 4294967295 | `060000ffffffff20 20010db820010db8 0000000000000000` |
+| `::/0` | `0400000000000000`, `00000000000000000000000000000000` |
+| `2001:db8::/32` | `0400000000000020`, `20010db8000000000000000000000000` |
+| `192.0.2.0/24` path 7 | `0500003000008018`, `0000000000000007` |
+| `2001:db8::/32` path 7 | `0600000000000720`, `20010db8000000000000000000000000` |
+| `2001:db8::/32` path 4294967295 | `060000ffffffff20`, `20010db8000000000000000000000000` |
 
-The words are the same on every platform. The digest depends on the hasher. Neither is a storage or wire format, and both may change before 1.0.
+The writes are the same on every platform. The digest depends on the hasher. Neither is a storage or wire format, and both may change before 1.0.
 
 ## 5. Gates
 

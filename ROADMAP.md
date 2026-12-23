@@ -95,23 +95,23 @@ The hash words stay separate and are still not a storage format.
 
 ## Draft words for later keys
 
-These tags are reserved. The words are drafts, and each must pass G1 and G2 before its release. In a quick try of about half of them, most spread well under Fx, but `V6Flow` used few starting slots when only the port changed, so expect its words to change. `ends` is `has_ports << 40 | protocol << 32 | src_port << 16 | dst_port`.
+These tags are reserved. The words are drafts, and each must pass G1 and G2 before its release. None has been tried with the 16-byte address write yet. `ends` is `has_ports << 40 | protocol << 32 | src_port << 16 | dst_port`.
 
 | Tag | Key | First word, below the tag | Then |
 |---|---|---|---|
-| 7 | `V6Scoped` | `zone` | `fold(hi)`, `fold(lo)` |
+| 7 | `V6Scoped` | `zone` | the address |
 | 8 | `V4Vpn` | `addr << 6 \| len` | `rd` |
-| 9 | `V6Vpn` | `len` | `rd`, `fold(hi)`, `fold(lo)` |
+| 9 | `V6Vpn` | `len` | `rd`, the address |
 | 10 | `V4VpnPath` | `addr << 6 \| len` | `rd`, `path_id` |
-| 11 | `V6VpnPath` | `path_id << 8 \| len` | `rd`, `fold(hi)`, `fold(lo)` |
+| 11 | `V6VpnPath` | `path_id << 8 \| len` | `rd`, the address |
 | 12, 13 | `V4Flow`, `V4Conversation` | `ends` | `src << 32 \| dst` |
-| 14, 15 | `V6Flow`, `V6Conversation` | `ends` | four folded address halves |
-| 16 | `V6LabelFlow` | `label` | four folded address halves |
+| 14, 15 | `V6Flow`, `V6Conversation` | `ends` | both addresses |
+| 16 | `V6LabelFlow` | `label` | both addresses |
 | 17 | `Mac` | `mac` | |
 | 18 | `MacVlan` | `vlan` | `mac` |
 | 19 to 23 | EVPN types 1 to 5 | Ethernet tag and lengths | drafted in v0.5 |
 
-Rules for any new key: one tag, one word count, tag in the first word, and every identity field present in full. An optional field gets a flag and a fixed place, never a missing word. Never reuse or renumber a tag after release.
+Rules for any new key: one tag, one set of writes, tag in the first word, and every identity field present in full. An optional field gets a flag and a fixed place, never a missing word. Never reuse or renumber a tag after release.
 
 ## Firm no
 

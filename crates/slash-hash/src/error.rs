@@ -1,7 +1,7 @@
 use core::fmt;
 
 /// Why a prefix could not be built.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PrefixError {
     /// The prefix length is longer than the address.

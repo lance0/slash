@@ -19,9 +19,9 @@ The last one is the largest effect. In a sketch, 4,096 consecutive `/64`s hashed
 |---|---|---|
 | `(Ipv6Addr, u8)` | 1 | 8 |
 | `ipnet::Ipv6Net` | 1 | 8 |
-| `V6Prefix` | 128 | 4,084 |
+| `V6Prefix` | 128 | 3,231 |
 
-With the standard library's default hasher there is no such gap, and slash claims none.
+Random digests would start in about 3,223 slots. With the standard library's default hasher there is no such gap, and slash claims none.
 
 **Why not start with a new hash function?** The hasher has the least left to win. In rustbgpd's own trials, seeded foldhash was slower than Fx on nearly every route-table benchmark. Fixed foldhash lost 19 gated cells and won 8, and aHash without AES lost 20 and won none. Better words come first.
 
@@ -37,14 +37,16 @@ With the standard library's default hasher there is no such gap, and slash claim
 
 **The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4.
 
-**IPv6 halves are folded, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets. Earlier 2.x versions rotate by 20 and not 26.
+**The IPv6 address is one 16-byte write, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets.
 
-1. Fx adds a word and multiplies. An input bit only affects the same bit and those above it.
+1. Fx adds each word it is given and multiplies. An input bit only affects the same bit and those above it.
 2. `finish` rotates left by 26. A hashbrown table then takes its tag from the top 7 bits, which were bits 31 to 37 before the rotation, and its slot from the low bits, which started at bit 38.
-3. A run of `/20`s differs only from bit 44 of `hi` upward. Those bits can never reach the tag, so every key gets the same one.
-4. `w ^ (w >> 32)` copies the high half down before Fx sees it, and stays reversible.
+3. A run of `/20`s, written as two plain words, differs only from bit 44 of the first upward. Those bits can never reach the tag, so every key gets the same one.
+4. Fx treats bytes differently. For 16 of them it multiplies the two halves, each mixed with a constant, and folds the 128-bit product. Every input bit can then reach the tag and the slot.
 
-This improves the input for that hasher. It doesn't show better spread in general, and a different hasher may gain nothing. On 32-bit targets Fx splits each word in two and finishes differently, so nothing here is claimed for them. The keys still work there.
+The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none.
+
+It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x hashes bytes in another way, so nothing here is claimed for it. On 32-bit targets Fx multiplies and finishes differently, so nothing is claimed for them either. The keys still work in both.
 
 **No seed.** A caller who wants one picks a seeded `BuildHasher`.
 
@@ -52,13 +54,13 @@ This improves the input for that hasher. It doesn't show better spread in genera
 
 ## 3. Correctness tests
 
-- **Round trip.** Capture the words with a test `Hasher` that accepts only `write_u64` and panics on any other write. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
+- **Round trip.** Capture the writes with a test `Hasher` that accepts only `write_u64` and 16-byte writes, and panics on any other. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
 - **Vectors.** Every row of the contract's table.
 - **Construction.** Lengths 33 and 129 fail. `new` clears host bits, and doing it twice changes nothing. `strict` accepts exactly the addresses that `new` leaves unchanged.
 - **Enums.** `Prefix::V6(p)` and `p` write the same words. The same holds for `Addr`, `Path` and IPv4.
 - **Layout.** Compile-time size and alignment assertions for every type.
 - **Maps.** Run random insert, replace, get, remove and grow sequences against a `BTreeMap` keyed by the decoded identity. Repeat with a hasher that returns the same digest for every key.
-- **Mutants.** Each of these must make a test fail: drop the tag, drop the length, keep only 6 bits of an IPv6 length, drop the path ID, drop `lo`, use a wrong mask, shift the IPv4 address by 5, change the fold shift.
+- **Mutants.** Each of these must make a test fail: drop the tag, drop the length, keep only 6 bits of an IPv6 length, drop the path ID, drop half the address, reverse its bytes, use a wrong mask, shift the IPv4 address by 5.
 
 No formal proof or fuzzing is planned for v0.1. Fuzzing starts in v0.2 with parsing.
 
@@ -87,11 +89,7 @@ Repeat each sequential set from a dozen random starting addresses, about 60,000 
 
 For a set under 1,000 keys, such as one address at every length, check only the longest probe and that no digest repeats. The averages are too noisy.
 
-Run the same sets with the standard library's `DefaultHasher`. **It must pass too.** If it doesn't, the limits are too tight and not the encoding. That happened in the sketch: round 2 allowed 2 extra groups for the longest probe at every load, and an ordinary random hash broke that now and then by chance. These limits fix it.
-
-The round 3 sketch met them with both hashers on every set it tried, but not the public table.
-
-**Open: the fold is too weak for some runs.** With rustc-hash 2.1.4, it failed 207 of 2,172 regular IPv6 runs, with lengths from 17 to 128 and steps from 1 to 256. Every sequential `/24` run failed. On a public table of 311,625 IPv6 prefixes it was as good as random, so only long, regular runs are affected. The leading fix is to write the address as 16 bytes, because Fx mixes byte strings with a wide multiply. Settle this before slice 3. It changes the IPv6 words in contract section 4.
+Run the same sets with the standard library's `DefaultHasher`. **It must pass too.** If it doesn't, the limits are too tight and not the encoding. An early limit of 2 extra groups for the longest probe failed that way, because an ordinary random hash broke it now and then by chance.
 
 If a set fails, fix the encoding. Don't wave it through on a good timing.
 
@@ -99,8 +97,9 @@ If a set fails, fix the encoding. Don't wave it through on a good timing.
 
 These have no spread limit, because Fx will fail them. They keep the security section honest.
 
-- **Built to collide.** For `i` from 0 to 4,095, take the `V6Addr` whose words after the tag are `a + i` and `c - i × K`, with wrapping arithmetic and Fx's own multiplier `K`. Undo the fold to get the address. Under Fx all 4,096 share one digest. **Test:** the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
-- **Built to undo the fold.** Addresses whose top two 32-bit groups are equal, so that `fold(hi)` has an empty low half. In the sketch, 4,096 of these got between 1 and 64 of the 128 control bytes under Fx, depending on the step. **Test:** the map stays correct. Report the spread.
+- **Built to collide.** Fx combines the last 8 octets with a public constant before it multiplies. When they cancel, the product is zero and the other half is lost. So every `V6Addr` whose lower half is `4473:7003:2e8a:1913` shares one digest, whatever its network is. Only a full address can hit this, because the last bit is set. **Test:** 4,096 of them share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
+
+Fx has no seed, so other collisions can be built too. This one is the easiest to write down.
 
 ## 5. Later: a mixer, if one earns it
 

@@ -26,7 +26,7 @@ slash/
     │   ├── src/
     │   │   ├── lib.rs         no_std, exports
     │   │   ├── error.rs       PrefixError
-    │   │   ├── encode.rs      tags, first word, fold
+    │   │   ├── encode.rs      tags, first word, IPv6 write
     │   │   └── key.rs         key types, layout, Hash, Display, assertions
     │   └── tests/
     │       ├── encoding.rs    vectors, round trip, enums
@@ -78,7 +78,7 @@ One slice, one pull request. Stop at each "done when".
 Build the workspace, CI, `V6Prefix`, `V4Prefix`, `PrefixError` and `encode.rs`. No enums, addresses or paths yet.
 
 1. Create the workspace and `slash-hash` with the manifests above.
-2. Write `encode.rs`: tags 3 and 4, `head(tag, payload)`, `fold`, and one writer for the IPv6 words.
+2. Write `encode.rs`: tags 3 and 4, `head(tag, payload)`, and one writer for IPv6.
 3. Write the two prefix types, both `#[repr(C)]`: `new`, `strict`, `addr`, `prefix_len`, `Display`, `Debug`, `Hash`.
 4. Add compile-time size and alignment assertions.
 5. Write `encoding.rs` and `keys.rs` for these two types.
@@ -90,7 +90,7 @@ Build the workspace, CI, `V6Prefix`, `V4Prefix`, `PrefixError` and `encode.rs`. 
 - [ ] The four prefix rows of the contract's vector table pass.
 - [ ] Every length from 0 to 128 and 0 to 32 round-trips through the separate decoder.
 - [ ] Lengths 129 and 33 return `LengthOutOfRange`. `strict` returns `HostBitsSet` for `2001:db8::1/64` and `192.0.2.1/24`.
-- [ ] Dropping the tag, the length or `lo`, or changing the fold shift, each fails a test. Say which test in the pull request, then undo the change.
+- [ ] Dropping the tag, the length or half the address each fails a test. Say which test in the pull request, then undo the change.
 - [ ] CI is green, `cargo tree -p slash-hash -e normal` shows one package, and there is no unsafe code.
 
 ### Slice 2: the rest of the keys
@@ -112,8 +112,8 @@ Create `slash-lab` with `baseline.rs`, `routes.rs`, `spread.rs` and the `spread`
 **Done when**
 
 - [ ] Every structured set in design section 4 is within its limits on x86-64 and aarch64, except the public table, which can wait for slice 4.
-- [ ] Removing `fold` makes the IPv6 `/20` set fail. This proves that the test can fail.
-- [ ] `spread` also prints the tuple, `ipnet` and both hostile sets, and names the pinned Fx version.
+- [ ] Writing the IPv6 address as two plain `u64` words makes the `/20` set fail. This proves that the test can fail.
+- [ ] `spread` also prints the tuple, `ipnet` and the hostile set, and names the pinned Fx version.
 - [ ] `memory` matches the table in design section 6 to the byte count it is built from. **This closes G3.**
 
 ### Slice 4: speed

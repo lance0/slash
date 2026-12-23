@@ -9,6 +9,10 @@ description = "Checked, canonical IPv6 and IPv4 keys for hash maps"
 keywords = ["network", "ipv6", "prefix", "hash", "no_std"]
 categories = ["network-programming", "data-structures", "no-std::no-alloc"]
 
+# Pinned exactly: the hostile and spread results belong to one version.
+[dev-dependencies]
+rustc-hash = "=2.1.4"
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
