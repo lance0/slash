@@ -19,6 +19,7 @@ slash/
 ├── assets/                    README banner and mascot
 ├── docs/
 │   ├── README.md              index
+│   ├── results/               the speed report behind G4
 │   └── contract.md  design.md  crate-map.md  comparison.md
 ├── formal/keys/               Lean model, proofs and case writer
 └── crates/

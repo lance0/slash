@@ -251,7 +251,40 @@ G4 passes only if every one of its cells passes. One failed cell fails it. Witho
 
 Hits on 200k scattered IPv6 prefixes under Fx, with a 4-byte or a 128-byte value, have a limit of 1.20. Nothing else does. Misses, the standard library's hasher and the public tables stay at 1.15.
 
-**The exception was added after two runs, because of what they showed.** In those runs, slash was 11 to 17% slower than `ipnet` in these two cells, which is on the 15% line, so noise would decide the verdict. Every other G4 cell was at most 13.5% slower. Neither run counts: a compiler ran during some of the other cells, and in the second run the sibling core was busy too. A fresh run has to meet the limits, this one included.
+**The exception was added after two runs, because of what they showed.** In those runs, slash was 11 to 17% slower than `ipnet` in these two cells, which is on the 15% line, so noise would decide the verdict. Every other G4 cell was at most 13.5% slower. Neither run counts: a compiler ran during some of the other cells, and in the second run the sibling core was busy too. A fresh run had to meet the limits, this one included, and it did.
+
+### Result for v0.1
+
+**G4 passes: all 33 cells, on 2026-12-23.** The [full report](results/speed-v0.1.txt) has every arm, cell and build.
+
+| | |
+|---|---|
+| Code | commit `fa71ba7` |
+| Machine | AMD Ryzen Threadripper 7970X (Zen 4), x86-64, control groups of 16 |
+| Compiler and hasher | rustc 1.100.1, `rustc-hash` 2.1.4 |
+| Public routes | RIPE NCC RIS full tables, generated 2026-12-23 at 14:44 UTC (IPv4) and 14:43 UTC (IPv6): 1,251,877 IPv4 and 311,625 IPv6 networks. The report has the checksums of the lists made from them. |
+| Conditions | No compiler ran in any of 251 samples. Load was at most 1.28. |
+
+These are slash's times divided by `ipnet`'s: the lowest and highest of the three builds, over both sizes of value where both ran. Below 1 is faster.
+
+| Cells | Hasher | Ratio |
+|---|---|---|
+| Public prefixes, hits and misses | Fx | 0.907 to 1.117 |
+| Scattered IPv6 prefixes, hits (the exception) | Fx | 1.119 to 1.153 |
+| Scattered IPv6 prefixes, misses | Fx | 1.051 to 1.074 |
+| Scattered IPv4 prefixes, hits | Fx | 0.980 to 1.016 |
+| Scattered IPv4 prefixes, misses | Fx | 1.064 to 1.127 |
+| Mixed paths, hits | Fx | 1.017 to 1.058 |
+| Consecutive IPv6 `/64`s, hits | Fx | 0.015 to 0.016 |
+| Prefixes, hits | std | 0.975 to 1.043 |
+| Mixed paths, hits | std | 0.565 to 0.642 |
+| Not gated: mixed paths, insert with growth | Fx | 0.949 to 0.973 |
+| Not gated: mixed paths, withdraw and re-add | Fx | 1.004 to 1.037 |
+| Not gated: tables of 4,096 keys, hits and misses | Fx | 1.001 to 1.231 |
+| Not gated: 200k scattered IPv6 prefixes in a std `HashMap`, hits | Fx | 1.203 to 1.212 |
+| Not gated: 1M scattered IPv4 prefixes in a std `HashMap`, hits | Fx | 0.914 to 0.958, inside the noise bar |
+
+**The exception was needed.** Hits on scattered IPv6 prefixes were 12 to 15.3% slower, so one build was over 15%. Without the exception, that cell would be inconclusive and G4 would not pass.
 
 ## 7. Later: rustbgpd
 
