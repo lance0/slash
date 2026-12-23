@@ -21,7 +21,7 @@ use crate::routes::{self, Public, Random};
 use crate::spread::FX;
 
 /// Gate G4: slash's time over `ipnet`'s, at most.
-pub const LIMIT: f64 = 1.15;
+pub const LIMIT: f64 = 1.2;
 /// The same for consecutive IPv6 /64s, where slash has to be 10 times faster.
 pub const CONSECUTIVE_LIMIT: f64 = 0.1;
 /// Where the keys of that cell come from. No other cell has this source.

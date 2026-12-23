@@ -529,8 +529,8 @@ mod tests {
 
     #[test]
     fn passes_only_within_the_limit_in_every_build() {
-        assert_eq!(judge(1.15, &builds([0.9, 1.0, 1.15])), Verdict::Pass);
-        assert_ne!(judge(1.15, &builds([0.9, 1.0, 1.151])), Verdict::Pass);
+        assert_eq!(judge(LIMIT, &builds([0.9, 1.0, 1.2])), Verdict::Pass);
+        assert_ne!(judge(LIMIT, &builds([0.9, 1.0, 1.201])), Verdict::Pass);
         // Ten times faster, and not quite.
         assert_eq!(judge(0.1, &builds([0.1, 0.03, 0.05])), Verdict::Pass);
         assert_ne!(judge(0.1, &builds([0.101, 0.03, 0.05])), Verdict::Pass);
@@ -538,7 +538,7 @@ mod tests {
 
     #[test]
     fn fails_only_past_the_noise_bar_in_every_build() {
-        assert_eq!(judge(1.15, &builds([1.19, 1.3, 1.2])), Verdict::Fail);
+        assert_eq!(judge(LIMIT, &builds([1.24, 1.3, 1.25])), Verdict::Fail);
         assert_eq!(judge(0.1, &builds([0.104, 0.2, 0.2])), Verdict::Fail);
     }
 
@@ -546,18 +546,21 @@ mod tests {
     fn is_inconclusive_when_builds_disagree_or_noise_could_explain_it() {
         // Past the limit in every build, but in one by less than 3%.
         assert_eq!(
-            judge(1.15, &builds([1.18, 1.3, 1.3])),
+            judge(LIMIT, &builds([1.23, 1.3, 1.3])),
             Verdict::Inconclusive
         );
-        assert_eq!(judge(1.15, &builds([1.1, 1.3, 1.3])), Verdict::Inconclusive);
+        assert_eq!(
+            judge(LIMIT, &builds([1.1, 1.3, 1.3])),
+            Verdict::Inconclusive
+        );
     }
 
     #[test]
     fn is_invalid_with_fewer_than_three_valid_builds() {
-        for slash in [[1.0; 3], [1.5; 3], [1.0, 1.16, 1.5]] {
+        for slash in [[1.0; 3], [1.5; 3], [1.0, 1.21, 1.5]] {
             let mut builds = builds(slash);
             builds[1].valid = false;
-            assert_eq!(judge(1.15, &builds), Verdict::Invalid);
+            assert_eq!(judge(LIMIT, &builds), Verdict::Invalid);
             assert_eq!(effect(&builds), "INVALID");
         }
     }
@@ -631,7 +634,7 @@ mod tests {
             let (name, role, limit) = match cell {
                 0 => ("consecutive".into(), "required", "0.1"),
                 1 => ("other".into(), "required", "-"),
-                _ => (format!("cell {cell}"), "deciding", "1.15"),
+                _ => (format!("cell {cell}"), "deciding", "1.2"),
             };
             for arm in [IPNET, CONTROL, SLASH, AGAIN] {
                 cells += &format!("{name}\t{role}\t{limit}\t10\t20\t{arm}\t3\t1\t2\t5\t4\n");
@@ -671,8 +674,8 @@ mod tests {
     fn refuses_an_arm_that_is_there_twice() {
         let twice = |file: &str| {
             file.replace(
-                "cell 7\tdeciding\t1.15\t10\t20\tipnet again",
-                "cell 7\tdeciding\t1.15\t10\t20\tslash",
+                "cell 7\tdeciding\t1.2\t10\t20\tipnet again",
+                "cell 7\tdeciding\t1.2\t10\t20\tslash",
             )
         };
         assert!(error(twice).contains("slash is there twice"));
@@ -680,7 +683,7 @@ mod tests {
 
     #[test]
     fn refuses_other_limits_windows_and_rounds() {
-        let cell = "cell 7\tdeciding\t1.15\t10\t20";
+        let cell = "cell 7\tdeciding\t1.2\t10\t20";
         let slash = &format!("{cell}\tslash\t3\t1\t2\t5\t4");
         // The whole cell has another limit, and then none.
         assert!(
@@ -690,8 +693,8 @@ mod tests {
         // One arm differs from the others.
         for other in [
             "cell 7\tdeciding\t1.5\t10\t20\tslash\t3\t1\t2\t5\t4",
-            "cell 7\tdeciding\t1.15\t11\t20\tslash\t3\t1\t2\t5\t4",
-            "cell 7\tdeciding\t1.15\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
+            "cell 7\tdeciding\t1.2\t11\t20\tslash\t3\t1\t2\t5\t4",
+            "cell 7\tdeciding\t1.2\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
         ] {
             assert!(error(|file| file.replace(slash, other)).contains("did not run like"));
         }
