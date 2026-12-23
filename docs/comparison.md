@@ -1,0 +1,55 @@
+# Comparison
+
+slash does one job: it makes network prefixes and routes good hash map keys. It doesn't
+parse, iterate or do subnet math. slash is in early development, and the path keys below
+are planned for v0.1 but not built yet.
+
+## Which one to use
+
+| You want to | Use |
+|---|---|
+| Parse, split, combine or iterate networks | [`ipnet`](https://crates.io/crates/ipnet) or [`cidr`](https://crates.io/crates/cidr) |
+| Find the longest matching prefix | [`prefix-trie`](https://crates.io/crates/prefix-trie) or [`ip_network_table`](https://crates.io/crates/ip_network_table) |
+| Look up exact IPv6 prefixes with a fast hasher such as Fx | slash |
+| Store many routes with Add-Path IDs in a hash map | slash |
+| Count per network with the standard hasher | Any of these. `cidr` or slash gives each network one key |
+
+You can use them together: parse and calculate with `ipnet` or `cidr`, then look up with
+slash.
+
+## Rust types side by side
+
+| | Address and `u8` tuple | `ipnet` | `cidr` | slash |
+|---|---|---|---|---|
+| IPv4 / IPv6 prefix | 5 / 17 bytes | 5 / 17 bytes | 5 / 17 bytes | 5 / 17 bytes |
+| Prefix + path ID | 12 / 24 bytes | 12 / 24 bytes | 12 / 24 bytes | **9 / 21 bytes** |
+| Rejects a bad length | no | yes | yes | yes |
+| One network has one key | no | no, it keeps host bits | yes, it refuses host bits | yes, it clears or refuses them |
+| Consecutive IPv6 `/64`s under Fx | cluster | cluster | cluster | **spread** |
+| Hash words defined and tested | no | no | no | **yes** |
+| `no_std`, no dependencies | yes | yes, with default features off | yes, with default features off | yes |
+| Subnet math, parsing, iteration | no | **yes** | **yes** | no |
+
+[`ip_network`](https://crates.io/crates/ip_network) is close to `cidr` here. It can refuse
+host bits or clear them.
+
+- **Keeping host bits is a feature elsewhere.** `ipnet` can hold an interface address such
+  as `192.0.2.1/24`. As a map key, that makes two entries for one network.
+- **The spread row is about Fx on 64-bit machines.** The standard library's default hasher
+  spreads all four well.
+- **Path sizes** are for a prefix next to a `u32`. The extra bytes are alignment padding.
+
+## How routers and kernels do it
+
+| Software | Approach |
+|---|---|
+| [FRR](https://github.com/FRRouting/frr/blob/master/lib/prefix.c) | Copies the prefix into a zeroed struct before hashing, so padding never matters |
+| [BIRD](https://gitlab.nic.cz/labs/bird/-/blob/master/lib/net.h) | Hashes the address, then mixes in the prefix length |
+| [GoBGP](https://github.com/osrg/gobgp/blob/master/internal/pkg/table/table.go) | Hashes the address and length bytes, with the route distinguisher first for VPN routes |
+| [Linux eBPF hash maps](https://github.com/torvalds/linux/blob/master/kernel/bpf/hashtab.c) | Hash and compare the raw key bytes, padding included |
+
+They all need the same things: one form per network, the full prefix length in the key,
+and no stray padding. slash builds those into the key type.
+
+Compared on 2026-12-23 with `ipnet` 2.12, `cidr` 0.3.2, `ip_network` 0.4.1 and `rustc-hash`
+2.1.4. Corrections are welcome as issues.

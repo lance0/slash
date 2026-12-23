@@ -21,14 +21,15 @@ and hash words may change before 1.0.
 - **Defined hash words.** The words each key feeds a hasher are specified and tested.
 - **Plain Rust.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code.
 
-Bare prefixes are the same size as `ipnet`'s. Use
-[`ipnet`](https://crates.io/crates/ipnet) to work with networks, and slash to look
-them up.
+Bare prefixes are the same size as those in [`ipnet`](https://crates.io/crates/ipnet)
+and [`cidr`](https://crates.io/crates/cidr). Use those crates to work with networks,
+and slash to look them up.
 
 ## Documentation
 
 | File | What it covers |
 |---|---|
+| [Comparison](docs/comparison.md) | slash next to `ipnet` and `cidr`, and when to use each |
 | [Contract](docs/contract.md) | Keys, API and hash words for v0.1 |
 | [Design](docs/design.md) | Reasons, tests and measurement rules |
 | [Crate map](docs/crate-map.md) | Layout and build order |

@@ -21,18 +21,7 @@ Build v0.1 from this file. The [design](design.md) says why, and how to measure 
 
 A bare prefix is **not** smaller than the alternatives. `(Ipv4Addr, u8)` and `ipnet::Ipv4Net` are already 5 bytes, and their IPv6 versions are already 17.
 
-| | Address and `u8` tuple | `ipnet` | slash |
-|---|---|---|---|
-| IPv4 / IPv6 prefix | 5 / 17 bytes | 5 / 17 bytes | 5 / 17 bytes |
-| Prefix + path ID | 12 / 24 bytes | 12 / 24 bytes | **9 / 21 bytes** |
-| Rejects a bad length | no | yes | yes |
-| `192.0.2.1/24` equals `192.0.2.0/24` | no | no, it keeps host bits | **yes** |
-| Consecutive IPv6 `/64`s under Fx | cluster | cluster | **spread** |
-| Hash words defined and tested | no | no | **yes** |
-| `no_std`, no dependencies | yes | yes, with default features off | yes |
-| Subnet math, parsing, iteration | no | **yes** | no |
-
-Use `ipnet` to work with networks. Use slash to look them up. A program can use both.
+slash adds padding-free path keys, defined hash words and good spread under Fx. It is not the first with one key per network, which `cidr` and `ip_network` also give. Use `ipnet` or `cidr` to work with networks, and slash to look them up. The [comparison](comparison.md) has the details.
 
 ### Not in v0.1
 
@@ -120,6 +109,7 @@ pub enum PrefixError {
 - Every key is `Copy + Eq + Hash + Debug + Display`. `Debug` prints the same text as `Display`: `2001:db8::/32`, `2001:db8::/32 path 7`.
 - `PrefixError` implements `Display` and `core::error::Error`.
 - Fields are private.
+- Use `new` for received routes, where [RFC 4271](https://www.rfc-editor.org/rfc/rfc4271.html), section 4.3, calls the trailing bits irrelevant. Use `strict` for config, where they are probably a typo.
 
 ```rust
 // Count requests per IPv6 customer network. Host bits are cleared for you.

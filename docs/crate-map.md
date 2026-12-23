@@ -19,7 +19,7 @@ slash/
 ├── assets/                    README banner and mascot
 ├── docs/
 │   ├── README.md              index
-│   └── contract.md  design.md  crate-map.md
+│   └── contract.md  design.md  crate-map.md  comparison.md
 └── crates/
     ├── slash-hash/            the only published crate
     │   ├── Cargo.toml
@@ -158,7 +158,7 @@ Before starting any of them:
 - [ ] No lossy cast, and no field missing from `Eq` or from the words.
 - [ ] Every first word carries a tag, and no tag has two word counts.
 - [ ] Structs are `repr(C)`, mixed enums are `repr(u8)`, and enum `Hash` impls are written by hand.
-- [ ] Every claim against `ipnet` is made against `ipnet` and not only against a mixed enum.
+- [ ] Every claim against `ipnet` or `cidr` is made against that crate and not only against a mixed enum.
 - [ ] Spread claims name the hasher, its version and 64-bit targets.
 - [ ] README claims match a result in the lab, losses included.
 - [ ] Nothing says fastest, secure or production-ready.
