@@ -7,6 +7,11 @@
 .claude/
 .last_review_sha
 
+# Fuzz artifacts
+/crates/slash-hash/fuzz/artifacts/
+/crates/slash-hash/fuzz/corpus/
+/crates/slash-hash/fuzz/target/
+
 # Local contributor-tool guidance (kept on disk, not tracked)
 /AGENTS.md
 /CLAUDE.md

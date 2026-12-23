@@ -1,0 +1,30 @@
+[package]
+name = "slash-hash-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = { version = "0.4", features = ["arbitrary-derive"] }
+rustc-hash = "=2.1.4"
+slash-hash = { path = ".." }
+
+[[bin]]
+name = "identity"
+path = "fuzz_targets/identity.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "map"
+path = "fuzz_targets/map.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace, so the library's lockfile stays free of fuzzing crates.
+[workspace]

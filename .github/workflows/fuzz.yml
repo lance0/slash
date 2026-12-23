@@ -1,0 +1,53 @@
+name: Fuzz
+
+on:
+  pull_request:
+    paths:
+      - "crates/slash-hash/**"
+      - ".github/workflows/fuzz.yml"
+  schedule:
+    - cron: "0 5 * * 1" # Mondays at 05:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # One reviewed nightly, so that a compiler change can't break the run by itself.
+  NIGHTLY: nightly-2026-11-18
+
+jobs:
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [identity, map]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.NIGHTLY }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: crates/slash-hash/fuzz
+      - run: cargo install cargo-fuzz --version 0.13.2 --locked
+      # A minute on a pull request, ten on the weekly run.
+      - name: Fuzz
+        working-directory: crates/slash-hash
+        run: cargo "+$NIGHTLY" fuzz run --sanitizer none ${{ matrix.target }} -- -max_total_time=${{ github.event_name == 'pull_request' && 60 || 600 }}
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: crates/slash-hash/fuzz/artifacts
+          if-no-files-found: ignore
+          retention-days: 14

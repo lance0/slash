@@ -28,6 +28,7 @@ slash/
     │   │   ├── error.rs       PrefixError
     │   │   ├── encode.rs      tags, first word, IPv6 write
     │   │   └── key.rs         key types, layout, Hash, Display, assertions
+    │   ├── fuzz/              its own workspace: `identity` and `map` targets
     │   └── tests/
     │       ├── encoding.rs    vectors, round trip, enums
     │       ├── keys.rs        construction and errors
@@ -138,7 +139,7 @@ The [roadmap](../ROADMAP.md) has the scope, the identity rules and the start con
 
 | Release | New files | Library lines |
 |---|---|---|
-| v0.2 Everyday | `scoped.rs`, `parse.rs`, `order.rs`, `convert.rs` behind features, `fuzz/` | 400 |
+| v0.2 Everyday | `scoped.rs`, `parse.rs`, `order.rs`, `convert.rs` behind features, a parsing fuzz target | 400 |
 | v0.3 VPN | `vpn.rs` | 250 |
 | v0.4 Flows | `flow.rs` | 350 |
 | v0.5 Ethernet and EVPN | `ether.rs`, `evpn.rs` | 500 |
