@@ -12,7 +12,7 @@ updates:
           - "*"
     ignore:
       # Pinned exactly: the spread results belong to one version. Bump it by
-      # hand and rerun them (docs/DESIGN.md section 4).
+      # hand and rerun them (docs/design.md section 4).
       - dependency-name: rustc-hash
 
   # SHA pins retain inline version tags so Dependabot updates both together.

@@ -16,4 +16,4 @@ For a new key: which fields make two keys equal, and which are left out?
 If a protocol defines the identity, link the RFC and section.
 
 **Already planned or declined?**
-Check docs/SPEC.md sections 7 (roadmap) and 14 (firm no) first.
+Check ROADMAP.md first, including its "Firm no" section.

@@ -1,9 +1,9 @@
 # Slash design
 
 **Status:** proposed, round 3 · 2026-12-23
-**Contract:** [SPEC.md](SPEC.md) · **Build order:** [CRATE_MAP.md](CRATE_MAP.md)
+**Contract:** [contract.md](contract.md) · **Build order:** [crate-map.md](crate-map.md)
 
-This file covers v0.1. The roadmap is SPEC Part 2.
+This file covers v0.1. Later releases are in the [roadmap](../ROADMAP.md).
 
 ## 1. The idea
 
@@ -52,8 +52,8 @@ This improves the input for that hasher. It doesn't show better spread in genera
 
 ## 3. Correctness tests
 
-- **Round trip.** Capture the words with a test `Hasher` that accepts only `write_u64` and panics on any other write. Decode them with a separate decoder written from SPEC 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
-- **Vectors.** Every row of the SPEC table.
+- **Round trip.** Capture the words with a test `Hasher` that accepts only `write_u64` and panics on any other write. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
+- **Vectors.** Every row of the contract's table.
 - **Construction.** Lengths 33 and 129 fail. `new` clears host bits, and doing it twice changes nothing. `strict` accepts exactly the addresses that `new` leaves unchanged.
 - **Enums.** `Prefix::V6(p)` and `p` write the same words. The same holds for `Addr`, `Path` and IPv4.
 - **Layout.** Compile-time size and alignment assertions for every type.
@@ -91,7 +91,7 @@ Run the same sets with the standard library's `DefaultHasher`. **It must pass to
 
 The round 3 sketch met them with both hashers on every set it tried, but not the public table.
 
-**Open: IPv6 `/24`.** A later sketch with rustc-hash 2.1.4 failed one limit. At 60,000 keys and 50% load, sequential `/24`s gave 0.061 false tag matches per lookup, against a limit of 0.053. All twelve starting addresses failed. The other sequential and path sets passed. Settle this before slice 3, because a fix could change the IPv6 words in SPEC 4.
+**Open: IPv6 `/24`.** A later sketch with rustc-hash 2.1.4 failed one limit. At 60,000 keys and 50% load, sequential `/24`s gave 0.061 false tag matches per lookup, against a limit of 0.053. All twelve starting addresses failed. The other sequential and path sets passed. Settle this before slice 3, because a fix could change the IPv6 words in contract section 4.
 
 If a set fails, fix the encoding. Don't wave it through on a good timing.
 

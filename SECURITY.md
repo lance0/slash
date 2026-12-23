@@ -25,4 +25,4 @@ Report security vulnerabilities through either channel:
 
 Colliding keys under a fast unseeded hasher such as Fx are expected and easy to
 build. Slash adds no collision resistance of its own. Use a randomly seeded hasher
-when untrusted input chooses the keys; see [SPEC section 6](docs/SPEC.md#6-security).
+when untrusted input chooses the keys; see [contract section 6](docs/contract.md#6-security).

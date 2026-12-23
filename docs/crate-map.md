@@ -1,7 +1,7 @@
 # Slash crate map
 
 **Status:** proposed, round 3 · 2026-12-23
-**Contract:** [SPEC.md](SPEC.md) Part 1 · **Reasons and tests:** [DESIGN.md](DESIGN.md)
+**Contract:** [contract.md](contract.md) · **Reasons and tests:** [design.md](design.md)
 
 The slices below build v0.1 and nothing else. Section 4 maps the later releases.
 
@@ -12,14 +12,14 @@ slash/
 ├── Cargo.toml                 workspace, resolver 3
 ├── Cargo.lock                 committed
 ├── README.md                  short until slice 5
-├── CONTRIBUTING.md  CHANGELOG.md  SECURITY.md
+├── CONTRIBUTING.md  CHANGELOG.md  ROADMAP.md  SECURITY.md
 ├── LICENSE-MIT  LICENSE-APACHE
 ├── justfile                   local checks
 ├── .github/workflows/ci.yml
 ├── assets/                    README banner and mascot
 ├── docs/
 │   ├── README.md              index
-│   └── SPEC.md  DESIGN.md  CRATE_MAP.md
+│   └── contract.md  design.md  crate-map.md
 └── crates/
     ├── slash-hash/            the only published crate
     │   ├── Cargo.toml
@@ -58,7 +58,7 @@ These are estimates. The library figures come from a throwaway sketch of this AP
 | `tests/` | 400 |
 | `slash-lab/` | 700 |
 
-If the v0.1 library passes 800 lines, something from Part 2 has crept in.
+If the v0.1 library passes 800 lines, something from the roadmap has crept in.
 
 ## 2. Manifests
 
@@ -87,7 +87,7 @@ Build the workspace, CI, `V6Prefix`, `V4Prefix`, `PrefixError` and `encode.rs`. 
 **Done when**
 
 - [ ] `size_of::<V6Prefix>() == 17` and `size_of::<V4Prefix>() == 5`, both with alignment 1, checked at compile time.
-- [ ] The four prefix rows of the SPEC vector table pass.
+- [ ] The four prefix rows of the contract's vector table pass.
 - [ ] Every length from 0 to 128 and 0 to 32 round-trips through the separate decoder.
 - [ ] Lengths 129 and 33 return `LengthOutOfRange`. `strict` returns `HostBitsSet` for `2001:db8::1/64` and `192.0.2.1/24`.
 - [ ] Dropping the tag, the length or `lo`, or changing the fold shift, each fails a test. Say which test in the pull request, then undo the change.
@@ -99,11 +99,11 @@ Add `V6Addr`, `V4Addr`, `V6Path`, `V4Path`, the three `#[repr(u8)]` enums, the `
 
 **Done when**
 
-- [ ] Every SPEC vector and size passes.
+- [ ] Every contract vector and size passes.
 - [ ] Each enum writes the same words as the key inside it.
 - [ ] The map model test passes with the std hasher, with Fx, and with every digest equal.
-- [ ] The built-to-collide set in DESIGN 4 shares one digest under Fx, and a map of it still answers every lookup.
-- [ ] Every mutant in DESIGN 3 fails a test. **This closes G0 and G1.**
+- [ ] The built-to-collide set in design section 4 shares one digest under Fx, and a map of it still answers every lookup.
+- [ ] Every mutant in design section 3 fails a test. **This closes G0 and G1.**
 
 ### Slice 3: spread and memory
 
@@ -111,14 +111,14 @@ Create `slash-lab` with `baseline.rs`, `routes.rs`, `spread.rs` and the `spread`
 
 **Done when**
 
-- [ ] Every structured set in DESIGN 4 is within its limits on x86-64 and aarch64, except the public table, which can wait for slice 4.
+- [ ] Every structured set in design section 4 is within its limits on x86-64 and aarch64, except the public table, which can wait for slice 4.
 - [ ] Removing `fold` makes the IPv6 `/20` set fail. This proves that the test can fail.
 - [ ] `spread` also prints the tuple, `ipnet` and both hostile sets, and names the pinned Fx version.
-- [ ] `memory` matches the table in DESIGN 6 to the byte count it is built from. **This closes G3.**
+- [ ] `memory` matches the table in design section 6 to the byte count it is built from. **This closes G3.**
 
 ### Slice 4: speed
 
-Add `speed.rs` and run DESIGN 6 on the quiet machine.
+Add `speed.rs` and run design section 6 on the quiet machine.
 
 **Done when**
 
@@ -130,11 +130,11 @@ Add `speed.rs` and run DESIGN 6 on the quiet machine.
 
 ### Slice 5: publish
 
-README, changelog, `cargo publish --dry-run`, and a fresh check of the package name. The README has an IPv6 example with the std hasher first, then an Fx example next to SPEC 6. It says plainly that bare prefixes are the same size as `ipnet`'s. **This closes G5.** Publishing itself waits for the owner's go.
+README, changelog, `cargo publish --dry-run`, and a fresh check of the package name. The README has an IPv6 example with the std hasher first, then an Fx example next to contract section 6. It says plainly that bare prefixes are the same size as `ipnet`'s. **This closes G5.** Publishing itself waits for the owner's go.
 
 ## 4. After v0.1
 
-SPEC Part 2 has the scope, the identity rules and the start condition of each release. This table only says where the code would go. Line counts are rough guesses.
+The [roadmap](../ROADMAP.md) has the scope, the identity rules and the start condition of each release. This table only says where the code would go. Line counts are rough guesses.
 
 | Release | New files | Library lines |
 |---|---|---|
@@ -148,9 +148,9 @@ SPEC Part 2 has the scope, the identity rules and the start condition of each re
 
 Before starting any of them:
 
-1. Its start condition in SPEC 7 is true. Write down who asked for it.
-2. Its identity rules move from Part 2 into Part 1, with every "to decide" settled.
-3. Its draft words pass G1 and G2, and its test vectors are in SPEC 4.
+1. Its start condition in the roadmap is true. Write down who asked for it.
+2. Its identity rules move from the roadmap into the contract, with every "to decide" settled.
+3. Its draft words pass G1 and G2, and its test vectors are in contract section 4.
 4. It gets its own slices here, written like the ones above.
 
 ## 5. Review checklist
