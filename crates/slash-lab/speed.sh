@@ -67,27 +67,46 @@ build() {
     mv unchecked.txt binaries.txt
 }
 
+# The other half of a core, or nothing if it has none. Fails if that can't be read.
+sibling_of() {
+    local list part cpus=()
+    list=$(<"/sys/devices/system/cpu/cpu$1/topology/thread_siblings_list") || return 1
+    [[ $list =~ ^[0-9]+([-,][0-9]+)*$ ]] || return 1
+    for part in ${list//,/ }; do
+        mapfile -t -O "${#cpus[@]}" cpus < <(seq "${part%-*}" "${part#*-}" | grep -vx "$1")
+    done
+    [ "${#cpus[@]}" -le 1 ] || return 1
+    echo "${cpus[*]}"
+}
+
 # Once a second: the time, the load, how many compilers run, and how long the sibling core has
-# been busy. It stays off the measured core and its sibling.
+# been busy, or "none" without a sibling. It stays off the measured core and its sibling.
 watch() {
     local sibling=$1 load compilers busy
     while :; do
         read -r load _ </proc/loadavg
         compilers=$(pgrep -xc 'cargo|cargo-.*|rustc|rustdoc|clippy-driver') || true
-        busy=-
-        [ -z "$sibling" ] ||
-            busy=$(awk -v cpu="cpu$sibling" '$1 == cpu { print $2 + $3 + $4 + $7 + $8 + $9 }' /proc/stat)
+        busy=none
+        if [ -n "$sibling" ]; then
+            busy=$(awk -v cpu="cpu$sibling" '$1 == cpu { print $2 + $3 + $4 + $7 + $8 + $9 }' /proc/stat) || true
+            busy=${busy:-unknown}
+        fi
         printf '%s\t%s\t%s\t%s\n' "$(date +%s%3N)" "$load" "$compilers" "$busy"
         sleep 1
     done
 }
 
 run() {
-    local builds results=$2 core=$3 sibling others align
+    local builds results=$2 core=$3 sibling others align binary
     builds=$(cd "$1" && pwd)
     shift 3
     [ -f "$builds/binaries.txt" ] || { echo "no finished builds in $builds" >&2; exit 1; }
     (cd "$builds" && sha256sum --quiet -c sums.txt)
+    if ! sibling=$(sibling_of "$core"); then
+        echo "can't tell which core is the sibling of core $core" >&2
+        exit 1
+    fi
+    echo "core $core, sibling ${sibling:-none}" >&2
     # Fails if it exists, so that no earlier result is lost.
     mkdir "$results"
     cp "$builds/binaries.txt" "$results/"
@@ -98,8 +117,6 @@ run() {
             >>"$results/inputs.txt"
     done
 
-    sibling=$(tr -c 0-9 '\n' <"/sys/devices/system/cpu/cpu$core/topology/thread_siblings_list" |
-        grep -vx "$core" || true)
     others=$(seq 0 $(($(nproc --all) - 1)) | grep -vxe "$core" -e "${sibling:-$core}" | paste -sd,)
     watch "$sibling" >"$results/watch.tsv" &
     local watcher=$!
@@ -109,8 +126,13 @@ run() {
     sleep 1.5
     for align in "${aligns[@]}"; do
         echo "build $align" >&2
-        taskset -c "$core" "$builds/align-$align/release/slash-lab" speed "$@" \
-            >"$results/build-$align.tsv"
+        binary="$builds/align-$align/release/slash-lab"
+        # The report refuses a file that came from another build.
+        {
+            echo "# function alignment: $align"
+            echo "# binary: $(sha256sum "$binary" | cut -d' ' -f1)"
+            taskset -c "$core" "$binary" speed "$@"
+        } >"$results/build-$align.tsv"
     done
     # The log has to go past the end of the last cell.
     sleep 1.5

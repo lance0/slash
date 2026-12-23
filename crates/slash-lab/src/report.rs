@@ -4,10 +4,16 @@ use std::fmt;
 use std::fs;
 use std::path::Path;
 
-use crate::speed::{AGAIN, CONTROL, HEADROOM, IDEAL, IPNET, SLASH};
+use crate::speed::{
+    AGAIN, CONSECUTIVE, CONSECUTIVE_LIMIT, CONTROL, HEADROOM, IDEAL, IPNET, LIMIT, ROUNDS, SLASH,
+};
 
 /// The function alignments of the three builds: 16, 32 and 64 bytes.
 const BUILDS: [&str; 3] = ["4", "5", "6"];
+
+/// How many cells G4 has when there is a public table. A run with any other number is not one
+/// to judge.
+const G4_CELLS: usize = 33;
 
 /// The least that a noise bar can be, and what it adds to what was measured.
 const LEAST_BAR: f64 = 0.02;
@@ -103,9 +109,18 @@ struct Sample {
     time: u64,
     load: f64,
     compilers: u32,
-    /// How long the sibling core has worked since boot, in hundredths of a second. `None` if
-    /// the core has no sibling.
-    busy: Option<u64>,
+    sibling: Sibling,
+}
+
+/// The other half of the measured core.
+#[derive(Clone, Copy, PartialEq)]
+enum Sibling {
+    /// The driver found that there is none.
+    None,
+    /// How long it has worked since boot, in hundredths of a second.
+    Busy(u64),
+    /// There is one, and its time could not be read.
+    Unknown,
 }
 
 fn samples(text: &str) -> Option<Vec<Sample>> {
@@ -115,9 +130,10 @@ fn samples(text: &str) -> Option<Vec<Sample>> {
             time: fields.next()?.parse().ok()?,
             load: fields.next()?.parse().ok()?,
             compilers: fields.next()?.parse().ok()?,
-            busy: match fields.next()? {
-                "-" => None,
-                ticks => Some(ticks.parse().ok()?),
+            sibling: match fields.next()? {
+                "none" => Sibling::None,
+                "unknown" => Sibling::Unknown,
+                ticks => Sibling::Busy(ticks.parse().ok()?),
             },
         })
     };
@@ -141,8 +157,18 @@ fn problem(samples: &[Sample], start: u64, end: u64) -> Option<String> {
     if seen.iter().any(|sample| sample.compilers > 0) {
         return Some("a compiler ran".into());
     }
+    if seen.iter().all(|sample| sample.sibling == Sibling::None) {
+        return None;
+    }
+    let mut ticks = Vec::new();
+    for sample in seen {
+        let Sibling::Busy(busy) = sample.sibling else {
+            return Some("the sibling core's time is unknown".into());
+        };
+        ticks.push(busy);
+    }
     let (first, last) = (&samples[first], &samples[last]);
-    let ticks = last.busy?.saturating_sub(first.busy?);
+    let ticks = ticks[ticks.len() - 1].saturating_sub(ticks[0]);
     let share = (ticks * 10) as f64 / (last.time - first.time).max(1) as f64;
     (share > BUSY).then(|| format!("the sibling core was {:.0}% busy", share * 100.0))
 }
@@ -167,45 +193,170 @@ impl Cell {
 }
 
 struct Build {
-    /// The lines that start with `#`. They have to be the same in every build.
+    /// Which of `BUILDS` it is, and the SHA-256 of the binary. The driver writes both.
+    align: String,
+    binary: String,
+    /// The other lines that start with `#`. They have to be the same in every build.
     header: Vec<String>,
     cells: Vec<Cell>,
 }
 
 impl Build {
-    fn parse(text: &str) -> Option<Self> {
+    fn parse(text: &str) -> Result<Self, String> {
         let (header, lines): (Vec<&str>, Vec<&str>) =
             text.lines().partition(|line| line.starts_with('#'));
-        let mut cells: Vec<Cell> = Vec::new();
-        for line in lines {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let [name, role, limit, start, end, arm, ref rounds @ ..] = fields[..] else {
-                return None;
-            };
-            if cells.last().is_none_or(|cell| cell.name != name) {
-                cells.push(Cell {
-                    name: name.into(),
-                    role: role.into(),
-                    limit: match limit {
-                        "-" => None,
-                        limit => Some(limit.parse().ok()?),
-                    },
-                    start: start.parse().ok()?,
-                    end: end.parse().ok()?,
-                    rounds: rounds.len(),
-                    arms: Vec::new(),
-                });
-            }
-            let rounds: Result<Vec<f64>, _> = rounds.iter().map(|time| time.parse()).collect();
-            let median = median(rounds.ok()?)?;
-            cells.last_mut()?.arms.push((arm.into(), median));
-        }
         // The last line is there only if the run got to its end.
-        (header.last() == Some(&"# end")).then(|| Self {
-            header: header.into_iter().map(String::from).collect(),
-            cells,
-        })
+        if text.lines().last() != Some("# end") {
+            return Err("the run stopped early".into());
+        }
+        let field = |name: &str| {
+            let found = header.iter().find_map(|line| line.strip_prefix(name));
+            found
+                .map(String::from)
+                .ok_or(format!("no line with {name:?}"))
+        };
+        let (align, binary) = (field(ALIGN)?, field(BINARY)?);
+        let mut build = Self {
+            align,
+            binary,
+            header: header
+                .iter()
+                .filter(|line| !line.starts_with(ALIGN) && !line.starts_with(BINARY))
+                .map(|line| line.to_string())
+                .collect(),
+            cells: Vec::new(),
+        };
+        for line in lines {
+            let (cell, arm, median) = parse_line(line).ok_or(format!("a bad line: {line}"))?;
+            let name = &cell.name;
+            match build.cells.iter_mut().find(|other| other.name == *name) {
+                None => build.cells.push(Cell {
+                    arms: vec![(arm, median)],
+                    ..cell
+                }),
+                Some(other) => {
+                    let of = |cell: &Cell| {
+                        let Cell {
+                            limit, start, end, ..
+                        } = *cell;
+                        (cell.role.clone(), limit, start, end, cell.rounds)
+                    };
+                    if of(other) != of(&cell) {
+                        return Err(format!("{name}: {arm} did not run like the other arms"));
+                    }
+                    if other.median(&arm).is_some() {
+                        return Err(format!("{name}: {arm} is there twice"));
+                    }
+                    other.arms.push((arm, median));
+                }
+            }
+        }
+        build.check()?;
+        Ok(build)
     }
+
+    fn is_smoke(&self) -> bool {
+        self.header.iter().any(|line| line == "# smoke: yes")
+    }
+
+    fn has_public(&self) -> bool {
+        !self.header.iter().any(|line| line.contains("NOT RUN"))
+    }
+
+    /// Whether these are the cells, limits and rounds that design section 6 asks for.
+    fn check(&self) -> Result<(), String> {
+        for Cell {
+            name,
+            role,
+            limit,
+            rounds,
+            ..
+        } in &self.cells
+        {
+            let expected = if role == "deciding" {
+                Some(LIMIT)
+            } else if name.contains(CONSECUTIVE) {
+                Some(CONSECUTIVE_LIMIT)
+            } else {
+                None
+            };
+            if *limit != expected {
+                return Err(format!(
+                    "{name}: the limit is {limit:?} and not {expected:?}"
+                ));
+            }
+            if *rounds < ROUNDS.0 && !self.is_smoke() {
+                return Err(format!("{name}: only {rounds} rounds"));
+            }
+        }
+        let gated = self.cells.iter().filter(|cell| cell.limit.is_some());
+        match gated.count() {
+            count if self.has_public() && count != G4_CELLS => {
+                Err(format!("{count} G4 cells, and not {G4_CELLS}"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// How the lines start that the driver puts into each file.
+const ALIGN: &str = "# function alignment: ";
+const BINARY: &str = "# binary: ";
+
+/// One arm of a cell, and its median. The cell has no arms yet.
+fn parse_line(line: &str) -> Option<(Cell, String, f64)> {
+    let fields: Vec<&str> = line.split('\t').collect();
+    let [name, role, limit, start, end, arm, ref rounds @ ..] = fields[..] else {
+        return None;
+    };
+    let times: Result<Vec<f64>, _> = rounds.iter().map(|time| time.parse()).collect();
+    let times = times.ok()?;
+    if !times.iter().all(|time| time.is_finite() && *time > 0.0) {
+        return None;
+    }
+    let cell = Cell {
+        name: name.into(),
+        role: role.into(),
+        limit: match limit {
+            "-" => None,
+            limit => Some(limit.parse().ok()?),
+        },
+        start: start.parse().ok()?,
+        end: end.parse().ok()?,
+        rounds: times.len(),
+        arms: Vec::new(),
+    };
+    Some((cell, arm.into(), median(times)?))
+}
+
+/// Reads the output of the three builds, in the order of `BUILDS`. `binaries` is the list that
+/// was made when they were built.
+fn parse_all(texts: &[String], binaries: &str) -> Result<Vec<Build>, String> {
+    let mut builds: Vec<Build> = Vec::new();
+    for (align, text) in BUILDS.iter().zip(texts) {
+        let build = Build::parse(text).map_err(|error| format!("build {align}: {error}"))?;
+        let listed = format!("{}  align-{align}/", build.binary);
+        if build.align != *align || !binaries.lines().any(|line| line.starts_with(&listed)) {
+            return Err(format!("build {align}: another binary made this file"));
+        }
+        if builds.iter().any(|other| other.binary == build.binary) {
+            return Err(format!("build {align}: the same binary as another build"));
+        }
+        if let Some(first) = builds.first() {
+            let cells = |build: &Build| -> Vec<(String, Vec<String>)> {
+                let arms = |cell: &Cell| cell.arms.iter().map(|(arm, _)| arm.clone()).collect();
+                let cells = build.cells.iter();
+                cells.map(|cell| (cell.name.clone(), arms(cell))).collect()
+            };
+            if build.header != first.header || cells(&build) != cells(first) {
+                return Err(format!(
+                    "build {align}: not the cells and tables of the first"
+                ));
+            }
+        }
+        builds.push(build);
+    }
+    Ok(builds)
 }
 
 fn median(mut times: Vec<f64>) -> Option<f64> {
@@ -227,37 +378,30 @@ pub fn run(directory: &str) -> Result<bool, String> {
         let path = Path::new(directory).join(name);
         fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
     };
-    let mut builds = Vec::new();
-    for build in BUILDS {
-        let name = format!("build-{build}.tsv");
-        let parsed = Build::parse(&read(&name)?);
-        builds.push(parsed.ok_or_else(|| format!("{name} is not a complete run"))?);
-    }
-    let [first, rest @ ..] = &builds[..] else {
-        unreachable!("there are three builds")
-    };
-    let names = |build: &Build| -> Vec<String> {
-        build.cells.iter().map(|cell| cell.name.clone()).collect()
-    };
-    let alike = |other: &Build| other.header == first.header && names(other) == names(first);
-    if !rest.iter().all(alike) {
-        return Err("the builds did not run the same cells on the same tables".into());
-    }
+    let texts: Result<Vec<String>, String> = BUILDS
+        .iter()
+        .map(|build| read(&format!("build-{build}.tsv")))
+        .collect();
+    let binaries = read("binaries.txt")?;
+    let builds = parse_all(&texts?, &binaries)?;
+    let first = &builds[0];
     let samples = samples(&read("watch.tsv")?).ok_or("watch.tsv has a bad line")?;
-    let smoke = first.header.iter().any(|line| line == "# smoke: yes");
-    let public = !first.header.iter().any(|line| line.contains("NOT RUN"));
+    let (smoke, public) = (first.is_smoke(), first.has_public());
 
     println!("Speed of slash against ipnet, by the rules in design section 6\n");
     for line in &first.header {
         println!("{line}");
     }
-    print!("\n{}\n{}", read("binaries.txt")?, read("inputs.txt")?);
+    print!("\n{binaries}\n{}", read("inputs.txt")?);
     let highest = samples.iter().map(|sample| sample.load).fold(0.0, f64::max);
     let compilers = samples.iter().filter(|sample| sample.compilers > 0).count();
     println!(
         "Load was at most {highest}. A compiler was running in {compilers} of {} samples.",
         samples.len()
     );
+    if samples.iter().all(|sample| sample.sibling == Sibling::None) {
+        println!("The measured core has no sibling.");
+    }
     println!("\nMedian nanoseconds per operation, then the ratio to ipnet, for function");
     println!("alignments of 16, 32 and 64 bytes. Below 1 is faster than ipnet. The headroom");
     println!("and ideal-spread arms are estimates, and not limits.");
@@ -463,11 +607,113 @@ mod tests {
     }
 
     #[test]
-    fn reads_medians_and_refuses_a_run_that_stopped_early() {
-        let text = "# smoke: no\ncell\tdeciding\t1.15\t10\t20\tslash\t3\t1\t2\n";
-        assert!(Build::parse(text).is_none());
-        let build = Build::parse(&format!("{text}# end\n")).unwrap();
-        assert_eq!(build.cells[0].median("slash"), Some(2.0));
-        assert_eq!(build.cells[0].limit, Some(1.15));
+    fn an_unknown_sibling_spoils_a_cell_and_a_missing_one_does_not() {
+        let problem = |sibling: [&str; 3]| {
+            let [a, b, c] = sibling;
+            let log = format!("1000\t1\t0\t{a}\n2000\t1\t0\t{b}\n3000\t1\t0\t{c}\n");
+            problem(&samples(&log).unwrap(), 1500, 2500)
+        };
+        let unknown = Some("the sibling core's time is unknown".to_string());
+        assert_eq!(problem(["none"; 3]), None);
+        assert_eq!(problem(["50"; 3]), None);
+        assert_eq!(problem(["unknown"; 3]), unknown);
+        assert_eq!(problem(["50", "unknown", "50"]), unknown);
+        assert_eq!(problem(["50", "50", "none"]), unknown);
+        assert!(samples("1000\t1\t0\t-\n").is_none());
+    }
+
+    const BINARIES: &str = "a  align-4/x\nb  align-5/x\nc  align-6/x\n";
+
+    /// Three complete files with the 33 cells of G4 and one more.
+    fn files() -> Vec<String> {
+        let mut cells = String::new();
+        for cell in 0..34 {
+            let (name, role, limit) = match cell {
+                0 => ("consecutive".into(), "required", "0.1"),
+                1 => ("other".into(), "required", "-"),
+                _ => (format!("cell {cell}"), "deciding", "1.15"),
+            };
+            for arm in [IPNET, CONTROL, SLASH, AGAIN] {
+                cells += &format!("{name}\t{role}\t{limit}\t10\t20\t{arm}\t3\t1\t2\t5\t4\n");
+            }
+        }
+        let file = |(align, binary)| {
+            format!("{ALIGN}{align}\n{BINARY}{binary}\n# smoke: no\n{cells}# end\n")
+        };
+        BUILDS.into_iter().zip(["a", "b", "c"]).map(file).collect()
+    }
+
+    /// The error after the same change to every file.
+    fn error(change: impl Fn(&str) -> String) -> String {
+        let files: Vec<String> = files().iter().map(|file| change(file)).collect();
+        parse_all(&files, BINARIES).err().unwrap_or_default()
+    }
+
+    #[test]
+    fn reads_medians_from_complete_runs() {
+        let builds = parse_all(&files(), BINARIES).unwrap();
+        assert_eq!(builds[2].cells.len(), 34);
+        assert_eq!(builds[2].cells[0].median(SLASH), Some(3.0));
+        assert_eq!(builds[2].cells[2].limit, Some(LIMIT));
+    }
+
+    #[test]
+    fn refuses_a_run_that_lacks_a_g4_cell_in_every_build() {
+        let without = |file: &str| {
+            let lines = file.lines().filter(|line| !line.starts_with("cell 7\t"));
+            lines.map(|line| format!("{line}\n")).collect()
+        };
+        assert!(error(without).contains("32 G4 cells"));
+        assert!(error(|file| file.replace("# end\n", "")).contains("stopped early"));
+    }
+
+    #[test]
+    fn refuses_an_arm_that_is_there_twice() {
+        let twice = |file: &str| {
+            file.replace(
+                "cell 7\tdeciding\t1.15\t10\t20\tipnet again",
+                "cell 7\tdeciding\t1.15\t10\t20\tslash",
+            )
+        };
+        assert!(error(twice).contains("slash is there twice"));
+    }
+
+    #[test]
+    fn refuses_other_limits_windows_and_rounds() {
+        let cell = "cell 7\tdeciding\t1.15\t10\t20";
+        let slash = &format!("{cell}\tslash\t3\t1\t2\t5\t4");
+        // The whole cell has another limit, and then none.
+        assert!(
+            error(|file| file.replace(cell, "cell 7\tdeciding\t1.5\t10\t20")).contains("limit")
+        );
+        assert!(error(|file| file.replace(cell, "cell 7\tdeciding\t-\t10\t20")).contains("limit"));
+        // One arm differs from the others.
+        for other in [
+            "cell 7\tdeciding\t1.5\t10\t20\tslash\t3\t1\t2\t5\t4",
+            "cell 7\tdeciding\t1.15\t11\t20\tslash\t3\t1\t2\t5\t4",
+            "cell 7\tdeciding\t1.15\t10\t20\tslash\t3\t1\t2\t5\t4\t6",
+        ] {
+            assert!(error(|file| file.replace(slash, other)).contains("did not run like"));
+        }
+        for time in ["0", "-1", "inf", "NaN", "x"] {
+            let bad = format!("{cell}\tslash\t3\t1\t2\t5\t{time}");
+            assert!(error(|file| file.replace(slash, &bad)).contains("a bad line"));
+        }
+        assert!(error(|file| file.replace("\t5\t4\n", "\n")).contains("only 3 rounds"));
+    }
+
+    #[test]
+    fn refuses_one_file_copied_or_an_unknown_binary() {
+        let file = files().swap_remove(0);
+        let copies = vec![file; 3];
+        assert!(
+            parse_all(&copies, BINARIES)
+                .err()
+                .unwrap()
+                .contains("another binary")
+        );
+        let same = error(|file| file.replace("# binary: b", "# binary: a"));
+        assert!(same.contains("another binary"));
+        assert!(parse_all(&files(), "a  align-4/x\n").is_err());
     }
 }

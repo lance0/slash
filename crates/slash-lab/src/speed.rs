@@ -21,13 +21,15 @@ use crate::routes::{self, Public, Random};
 use crate::spread::FX;
 
 /// Gate G4: slash's time over `ipnet`'s, at most.
-const LIMIT: f64 = 1.15;
+pub const LIMIT: f64 = 1.15;
 /// The same for consecutive IPv6 /64s, where slash has to be 10 times faster.
-const CONSECUTIVE_LIMIT: f64 = 0.1;
+pub const CONSECUTIVE_LIMIT: f64 = 0.1;
+/// Where the keys of that cell come from. No other cell has this source.
+pub const CONSECUTIVE: &str = "consecutive";
 
 /// Every cell gets at least the first number of rounds. A quick one goes on for `ENOUGH`, or
 /// to the second number.
-const ROUNDS: (usize, usize) = (5, 15);
+pub const ROUNDS: (usize, usize) = (5, 15);
 const ENOUGH: Duration = Duration::from_millis(500);
 /// A shorter pass is too quick to time. Small tables are walked in several shuffled orders.
 const LOOKUPS: usize = 200_000;
@@ -431,15 +433,17 @@ impl<P: Route> Arrays<P> {
     }
 }
 
+type Round<'a> = dyn Fn(&RandomState) -> Vec<f64> + 'a;
+
 /// One way to do the work of some cells. `round` starts from nothing and gives nanoseconds
-/// per operation for each cell.
+/// per operation for each cell. All arms of a round get the same std hasher, seed included.
 struct Arm<'a> {
     name: &'static str,
-    round: Box<dyn Fn() -> Vec<f64> + 'a>,
+    round: Box<Round<'a>>,
 }
 
 impl<'a> Arm<'a> {
-    fn new(name: &'static str, round: impl Fn() -> Vec<f64> + 'a) -> Self {
+    fn new(name: &'static str, round: impl Fn(&RandomState) -> Vec<f64> + 'a) -> Self {
         let round = Box::new(round);
         Self { name, round }
     }
@@ -461,11 +465,11 @@ fn look_up<'a, K: Hash + Eq + Copy, D: Digest + 'a, const N: usize, const SHIFTE
     name: &'static str,
     queries: &'a Queries<K>,
     ids: &'a Ids,
-    digest: fn() -> D,
+    digest: fn(&RandomState) -> D,
     misses: bool,
 ) -> Arm<'a> {
-    Arm::new(name, move || {
-        let digest = digest();
+    Arm::new(name, move |std| {
+        let digest = digest(std);
         let table = filled::<_, _, N>(&digest, queries, ids);
         let pass = |queries: &[Query<K>], ids: &[u32]| {
             time(queries.len(), || {
@@ -485,7 +489,7 @@ fn insert<'a, K: Hash + Eq + Copy, const SHIFTED: bool>(
     queries: &'a Queries<K>,
     ids: &'a Ids,
 ) -> Arm<'a> {
-    Arm::new(name, move || {
+    Arm::new(name, move |_| {
         let digest = Computed(FxBuildHasher);
         let mut table = Table::<K, 4>::new();
         let (queries, ids) = (&queries.present, &ids.present);
@@ -503,7 +507,7 @@ fn withdraw<'a, K: Hash + Eq + Copy, const SHIFTED: bool>(
     queries: &'a Queries<K>,
     ids: &'a Ids,
 ) -> Arm<'a> {
-    Arm::new(name, move || {
+    Arm::new(name, move |_| {
         let digest = Computed(FxBuildHasher);
         let mut table = filled::<_, _, 4>(&digest, queries, ids);
         let count = queries.present.len();
@@ -528,7 +532,7 @@ fn hash_alone<'a, K: Hash + Copy, const SHIFTED: bool>(
 ) -> Arm<'a> {
     let queries = &queries.hits;
     let sum = queries.iter().map(|query| query.digest).fold(0, fold);
-    Arm::new(name, move || {
+    Arm::new(name, move |_| {
         let digest = Computed(FxBuildHasher);
         let work = || usize::from(timed_hash::<_, _, SHIFTED>(&digest, queries) != sum);
         vec![time(queries.len(), work)]
@@ -540,7 +544,7 @@ fn std_map<'a, K: Hash + Eq + Copy, const SHIFTED: bool>(
     queries: &'a Queries<K>,
     ids: &'a Ids,
 ) -> Arm<'a> {
-    Arm::new(name, move || {
+    Arm::new(name, move |_| {
         let mut map = StdMap::with_capacity_and_hasher(queries.present.len(), FxBuildHasher);
         let present = queries.present.iter().zip(&ids.present);
         map.extend(present.map(|(query, id)| (query.key, id.to_le_bytes())));
@@ -567,8 +571,20 @@ const DECIDING: (&str, Option<f64>) = ("deciding", Some(LIMIT));
 const REQUIRED: (&str, Option<f64>) = ("required", None);
 const REPORTED: (&str, Option<f64>) = ("reported", None);
 
-/// Runs all arms in turn, some rounds over. Each round starts with another arm, and every
-/// second one goes backward.
+/// The order of `count` arms in one round. Each round starts with the next arm, and every
+/// second one goes backward from there.
+fn order(round: usize, count: usize) -> impl Iterator<Item = usize> {
+    (0..count).map(move |step| {
+        let step = if round.is_multiple_of(2) {
+            step
+        } else {
+            count - step
+        };
+        (round + step) % count
+    })
+}
+
+/// Runs all arms in turn, some rounds over.
 fn run<P>(load: &Workload<P>, cells: &[Cell], arms: &[Arm], smoke: bool) {
     let (least, most) = if smoke { (2, 2) } else { ROUNDS };
     let (start, clock) = (now(), Instant::now());
@@ -577,14 +593,9 @@ fn run<P>(load: &Workload<P>, cells: &[Cell], arms: &[Arm], smoke: bool) {
         if round >= least && clock.elapsed() > ENOUGH {
             break;
         }
-        for step in 0..arms.len() {
-            let step = if round % 2 == 0 {
-                step
-            } else {
-                arms.len() - 1 - step
-            };
-            let arm = (round + step) % arms.len();
-            times[arm].push((arms[arm].round)());
+        let std = RandomState::new();
+        for arm in order(round, arms.len()) {
+            times[arm].push((arms[arm].round)(&std));
         }
     }
     let end = now();
@@ -619,15 +630,15 @@ fn fx_cells<P: Route, const N: usize>(
     smoke: bool,
 ) {
     let Arrays { ids, .. } = arrays;
-    let fx = || Computed(FxBuildHasher);
+    let fx = |_: &RandomState| Computed(FxBuildHasher);
     let mut arms = vec![
         look_up::<_, _, N, false>(TUPLE, &arrays.tuple, ids, fx, misses),
         look_up::<_, _, N, false>(IPNET, &arrays.ipnet, ids, fx, misses),
         look_up::<_, _, N, true>(CONTROL, &arrays.ipnet, ids, fx, misses),
         look_up::<_, _, N, false>(SLASH, &arrays.slash, ids, fx, misses),
-        look_up::<_, _, N, false>(HEADROOM, &arrays.slash, ids, || Stored, misses),
+        look_up::<_, _, N, false>(HEADROOM, &arrays.slash, ids, |_| Stored, misses),
         look_up::<_, _, N, false>(AGAIN, &arrays.ipnet, ids, fx, misses),
-        look_up::<_, _, N, false>(IDEAL, &arrays.ideal, ids, || Stored, misses),
+        look_up::<_, _, N, false>(IDEAL, &arrays.ideal, ids, |_| Stored, misses),
     ];
     if let Some(padded) = &arrays.padded {
         arms.push(look_up::<_, _, N, false>(PADDED, padded, ids, fx, misses));
@@ -642,7 +653,7 @@ fn fx_cells<P: Route, const N: usize>(
 
 fn std_hasher_cell<P: Route, const N: usize>(load: &Workload<P>, arrays: &Arrays<P>, smoke: bool) {
     let Arrays { ids, .. } = arrays;
-    let std = || Computed(RandomState::new());
+    let std = |std: &RandomState| Computed(std.clone());
     let arms = [
         look_up::<_, _, N, false>(IPNET, &arrays.ipnet, ids, std, false),
         look_up::<_, _, N, true>(CONTROL, &arrays.ipnet, ids, std, false),
@@ -793,7 +804,7 @@ pub fn run_all(public: Option<Public>, smoke: bool) -> Result<(), String> {
 
     let count = size(60_000);
     let run: Vec<V6Prefix> = routes::v6_networks(0x2001_0db8 << 96, 64, count as u32).collect();
-    let load = Workload::new("60k IPv6 /64s", "consecutive", &run, count);
+    let load = Workload::new("60k IPv6 /64s", CONSECUTIVE, &run, count);
     let role = ("required", Some(CONSECUTIVE_LIMIT));
     fx_cells::<_, 4>(&load, &Arrays::new(&load), role, false, smoke);
 
@@ -842,4 +853,26 @@ pub fn run_all(public: Option<Public>, smoke: bool) -> Result<(), String> {
     hash_alone_cell(&load, &Arrays::new(&load), smoke);
     println!("# end");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rounds_start_at_different_arms_and_visit_each_once() {
+        for count in 4..=8 {
+            let mut starts = Vec::new();
+            for round in 0..5 {
+                let mut arms: Vec<usize> = order(round, count).collect();
+                starts.push(arms[0]);
+                arms.sort_unstable();
+                assert!(arms.into_iter().eq(0..count));
+            }
+            starts.sort_unstable();
+            starts.dedup();
+            assert_eq!(starts.len(), count.min(5));
+        }
+        assert!(order(1, 4).eq([1, 0, 3, 2]));
+    }
 }

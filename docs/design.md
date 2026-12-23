@@ -191,7 +191,7 @@ Both of these arms run in the lookup cells only. When a table grows, it has to h
 
 **Same rows for every arm.** Each arm walks an array of `(key, digest)` rows, and in one cell the rows of every arm have the same size. Only the headroom and ideal-spread arms read the digest.
 
-**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well, next to the second ipnet arm and the layout control, which the noise bar needs. Many users will never switch hashers, and slash may gain nothing there.
+**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well, next to the second ipnet arm and the layout control, which the noise bar needs. All arms of a round share one seed, and each round has a new one. Many users will never switch hashers, and slash may gain nothing there.
 
 ### Cells
 
@@ -219,6 +219,8 @@ Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys
 - Check that every arm's hash is inlined, or that none is.
 - Run at least five alternating rounds per build and compare medians.
 - Build every table again for each round, and start each round with another arm, so that the place in memory averages out.
+- The query arrays stay where they are for the whole run, so their place in memory does not average out within a build.
+- A lookup reads only the first four bytes of a value, so a 128-byte value tests larger entries and not reading a whole value.
 - Check the result of every lookup. A wrong one stops the run.
 - The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point. Same-binary variation is the gap between the medians of the two ipnet arms, and the shift is the gap between the layout control and ipnet. Take the worst valid build.
 - A win or loss counts only past that bar in every build. Rerun a loss once from scratch before calling it real, because one unlucky cell in a long list is likely.
@@ -237,7 +239,11 @@ For each cell and build, divide slash's median by ipnet's under the same hasher.
 | Inconclusive | Anything else. |
 | Invalid | Fewer than three valid builds. |
 
-A build is invalid for a cell if a compiler ran during it, or if the sibling core was busy for more than 2% of the time. The driver looks once a second, so the samples just before and just after the cell count too.
+A build is invalid for a cell if a compiler ran during it, or if the sibling core was busy for more than 2% of the time. The driver looks once a second, so the samples just before and just after the cell count too. If the core has a sibling whose time can't be read, the build is invalid.
+
+A compiler that starts and ends between two samples is missed. A measurement therefore also needs a machine that is idle, or a lock that keeps other work from starting.
+
+The report refuses a run that lacks a G4 cell, has an arm twice or too few rounds, or was not made by the three listed binaries. It then gives no verdict.
 
 G4 passes only if every one of its cells passes. One failed cell fails it. Without a public table it can't pass. Everything else is reported and has no limit.
 
