@@ -46,8 +46,8 @@ host bits or clear them.
   others. Two patterns also spread worse than `ipnet` in simulated aarch64
   tables. The design lists these [known weak patterns](design.md#known-weak-patterns).
 - **With the standard hasher, plain prefixes are about as fast as `ipnet`'s.** Paths of both
-  families in one table are faster than `(IpNet, u32)`. With one family the gain is small,
-  and a faster hasher removes it.
+  families in one table are faster than `(IpNet, u32)`. In a rough separate check, a table
+  of one family gained only 3 to 15%. A faster hasher removes the difference.
 - **The numbers** are in the [README](../README.md#speed), losses included.
 - **Path sizes** are for a prefix next to a `u32`. The extra bytes are alignment padding.
 

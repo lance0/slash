@@ -126,8 +126,9 @@ faster in a few.
 
 - **Consecutive `/64`s** are so far apart because `ipnet` keys cluster there under Fx.
   `ipnet` with foldhash doesn't cluster, so switching hashers also fixes it.
-- **Paths with the std hasher** gain little in a table of one family. A faster hasher speeds
-  up both crates and removes the gain.
+- **Paths with the std hasher** gain most in a table of both families. In a rough separate
+  check, a table of one family gained only 3 to 15%. A faster hasher speeds up both crates
+  and removes the difference.
 
 Measured on x86-64 (Zen 4) with `rustc-hash` 2.1.4, in `hashbrown` tables unless the row says
 otherwise. The
