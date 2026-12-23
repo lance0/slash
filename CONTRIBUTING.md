@@ -19,7 +19,9 @@
    ```
 
 `just msrv` runs the tests on the minimum supported Rust version. `just lab` measures how keys
-spread and how many bytes tables take.
+spread and how many bytes tables take. To time lookups, run `just speed-build` and then
+`just speed RESULTS CORE FILE...` on a quiet Linux machine. The
+[design](docs/design.md#6-memory-and-speed-tests) has the rules.
 
 These need extra tools, and only matter if you change a key or its hash words:
 

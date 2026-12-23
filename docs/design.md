@@ -84,7 +84,7 @@ Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`.
 - Sequential addresses in both families.
 - One prefix with many path IDs, and many prefixes with 64 path IDs each.
 - One address at every length.
-- A public routing table: IPv6, IPv4 and both mixed.
+- A public routing table: IPv6, IPv4 and both mixed. The lab takes it as files, shuffles it for each start, and says so when it had none.
 
 Repeat each sequential set from a dozen random starting addresses, about 60,000 keys at a time. Compare with the average of eight runs of random digests, in the same table at 50%, 75% and just under growth load:
 
@@ -176,6 +176,7 @@ Each arm uses the same table type, `hashbrown::HashTable`, with the same capacit
 |---|---|---|---|
 | Tuple | `(Ipv6Addr, u8)`, `(Ipv4Addr, u8)` | Fx | The simplest thing people write |
 | ipnet | `Ipv6Net`, `Ipv4Net`, `IpNet` | Fx | The usual crate |
+| ipnet again | same as ipnet | same as ipnet, with the same code | How far timing moves when nothing changes |
 | Layout control | same as ipnet | same as ipnet, with different code around it | How far timing moves when hashing doesn't |
 | slash | slash key | Fx | Do the words help? |
 | slash, padded | slash path padded to 12 or 24 bytes | Fx | Is a path win from the hash or the size? |
@@ -186,7 +187,11 @@ Each arm uses the same table type, `hashbrown::HashTable`, with the same capacit
 
 Read the result as an **estimate of CPU headroom, not a limit.** Another hash could also change how keys are distributed, and reading a stored digest has a cost of its own. The ideal-spread arm covers the first point in part. If both arms are under 10% faster than slash on every deciding cell, a mixer is unlikely to pass its gate. Don't start one without some other reason.
 
-**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well. Many users will never switch hashers, and slash may gain nothing there.
+Both of these arms run in the lookup cells only. When a table grows, it has to hash the keys it holds again, and a digest computed in advance is not there to use.
+
+**Same rows for every arm.** Each arm walks an array of `(key, digest)` rows, and in one cell the rows of every arm have the same size. Only the headroom and ideal-spread arms read the digest.
+
+**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well, next to the second ipnet arm and the layout control, which the noise bar needs. Many users will never switch hashers, and slash may gain nothing there.
 
 ### Cells
 
@@ -200,7 +205,12 @@ Read the result as an **estimate of CPU headroom, not a limit.** Another hash co
 | Withdraw and re-add 1% at a time, 1M mixed paths | required |
 | 4k tables, hash alone, std `HashMap` | reported only |
 
-Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys up in shuffled order. Start from synthetic routes, then use a public table from [RouteViews](https://archive.routeviews.org/). Record the file, date and checksum, and commit no private routes.
+Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys up in shuffled order. Start from synthetic routes, then use a public table from [RouteViews](https://archive.routeviews.org/) or [RIPE NCC RIS](https://ris.ripe.net/docs/). Record the file, date and checksum, and commit no route tables.
+
+- **Synthetic routes** are scattered: networks at random places, with lengths close to those of a real table. The consecutive `/64`s are the one exception.
+- **Mixed paths** are IPv4 and IPv6 routes in one table, with one to four path IDs for each prefix. Four of five prefixes are IPv4, or the public table's own share.
+- **The deciding cells and the two path changes** run on both sources. The rest run on synthetic routes only.
+- **The value is an array of bytes,** so it adds no padding. That is what lets the padded arm differ in size from slash. A value with an alignment of 4, such as a `u32`, would round both up to the same size, so for such a value read the padded arm instead.
 
 ### Rules
 
@@ -208,9 +218,28 @@ Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys
 - Two builds of the same source can be byte for byte identical, so comparing them says nothing about code layout. Build each arm at least three times with different function alignment (`-C llvm-args=-align-all-functions=4`, `5`, `6`) and record each binary's checksum.
 - Check that every arm's hash is inlined, or that none is.
 - Run at least five alternating rounds per build and compare medians.
-- The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point.
+- Build every table again for each round, and start each round with another arm, so that the place in memory averages out.
+- Check the result of every lookup. A wrong one stops the run.
+- The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point. Same-binary variation is the gap between the medians of the two ipnet arms, and the shift is the gap between the layout control and ipnet. Take the worst valid build.
 - A win or loss counts only past that bar in every build. Rerun a loss once from scratch before calling it real, because one unlucky cell in a long list is likely.
 - Report every cell, with the losses and the rejected runs.
+
+### Verdicts
+
+These rules were written before the measurement. The G4 cells are every deciding cell, on scattered and on public routes, with both sizes of value, under Fx and, for hits, the standard library's hasher. The consecutive IPv6 `/64`s under Fx are one more.
+
+For each cell and build, divide slash's median by ipnet's under the same hasher.
+
+| Verdict | When |
+|---|---|
+| Pass | At most 1.15 in every valid build. For the consecutive `/64`s, slash is at least 10 times faster, which is at most 0.1. |
+| Fail | Over the limit by more than the noise bar in every valid build. The bar is a share of the limit: with a bar of 2%, 1.15 becomes 1.173. |
+| Inconclusive | Anything else. |
+| Invalid | Fewer than three valid builds. |
+
+A build is invalid for a cell if a compiler ran during it, or if the sibling core was busy for more than 2% of the time. The driver looks once a second, so the samples just before and just after the cell count too.
+
+G4 passes only if every one of its cells passes. One failed cell fails it. Without a public table it can't pass. Everything else is reported and has no limit.
 
 **The 15% in gate G4 was chosen after an exploratory run.** That run can't count toward the gate. Slice 4 must meet it with fresh runs.
 

@@ -1,9 +1,12 @@
 //! Measurements for `slash-hash`, as design sections 4 and 6 define them.
 //!
 //! `spread` checks how keys spread in a table. `memory` counts the bytes that a table takes.
+//! `speed` times lookups and changes, and `report` judges what three builds of it printed.
 
 mod baseline;
+mod report;
 mod routes;
+mod speed;
 mod spread;
 
 use std::collections::hash_map::RandomState;
@@ -12,6 +15,8 @@ use std::process::ExitCode;
 
 use slash_hash::{Path, Prefix, V4Path, V4Prefix, V6Path, V6Prefix};
 
+use routes::Public;
+
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("Fx differs on 32-bit targets, and slash claims nothing for them");
 
@@ -19,21 +24,39 @@ compile_error!("Fx differs on 32-bit targets, and slash claims nothing for them"
 /// targets. A table also has this many extra ones at the end.
 const GROUP_WIDTH: usize = if cfg!(target_feature = "sse2") { 16 } else { 8 };
 
+const USAGE: &str = "usage: slash-lab memory
+       slash-lab spread [FILE...]
+       slash-lab speed [--smoke] [FILE...]
+       slash-lab report DIRECTORY
+
+Each FILE holds public routes, one prefix per line. `speed` is one build of three:
+crates/slash-lab/speed.sh runs all of them and writes the DIRECTORY that `report` reads.";
+
 fn main() -> ExitCode {
-    let command = std::env::args().nth(1);
-    let passed = match command.as_deref() {
-        Some("spread") => spread::run(),
-        Some("memory") => memory(),
-        _ => {
-            eprintln!("usage: slash-lab spread|memory");
-            return ExitCode::from(2);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let passed = match args[..] {
+        ["memory"] => Ok(memory()),
+        ["spread", ref files @ ..] => {
+            Public::read(files).map(|public| spread::run(public.as_ref()))
         }
+        ["speed", "--smoke", ref files @ ..] => speed(files, true),
+        ["speed", ref files @ ..] => speed(files, false),
+        ["report", directory] => report::run(directory),
+        _ => Err(USAGE.into()),
     };
-    if passed {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
+    match passed {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(2)
+        }
     }
+}
+
+fn speed(files: &[&str], smoke: bool) -> Result<bool, String> {
+    speed::run_all(Public::read(files)?, smoke).map(|()| true)
 }
 
 /// Fills a set with each key type and compares the bytes with design section 6.

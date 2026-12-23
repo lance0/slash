@@ -1,7 +1,11 @@
-//! Seeded synthetic keys: the structured and hostile sets of design section 4.
+//! Seeded synthetic keys, and a reader for public routing tables. The structured and hostile
+//! sets are in design section 4, and the scattered routes in section 6.
 
+use std::collections::HashSet;
+use std::hash::Hash;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
+use ipnet::IpNet;
 use slash_hash::{Addr, Path, Prefix, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix};
 
 /// Enough keys to fill the largest table and still have some left to look up as misses.
@@ -18,6 +22,17 @@ impl Random {
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ (z >> 31)
+    }
+
+    /// A number below `limit`. The bias is far too small to matter here.
+    fn below(&mut self, limit: usize) -> usize {
+        (self.next() % limit as u64) as usize
+    }
+
+    pub fn shuffle<T>(&mut self, items: &mut [T]) {
+        for last in (1..items.len()).rev() {
+            items.swap(last, self.below(last + 1));
+        }
     }
 
     fn v4(&mut self) -> u32 {
@@ -37,16 +52,33 @@ pub enum Key {
     Path(Path),
 }
 
+type Keys = dyn Fn(&mut Random) -> Vec<Key> + Sync;
+
 /// One structured set. `keys` builds it from a random starting address.
 pub struct Set {
     pub name: &'static str,
-    pub len: u8,
-    pub keys: fn(&mut Random, u8) -> Vec<Key>,
+    /// The prefix length. `None` for a public table, which has many.
+    pub len: Option<u8>,
+    keys: Box<Keys>,
+}
+
+impl Set {
+    fn new(name: &'static str, len: u8, keys: fn(&mut Random, u8) -> Vec<Key>) -> Self {
+        Self {
+            name,
+            len: Some(len),
+            keys: Box::new(move |random| keys(random, len)),
+        }
+    }
+
+    pub fn keys(&self, random: &mut Random) -> Vec<Key> {
+        (self.keys)(random)
+    }
 }
 
 /// Every structured set except the public routing table.
 pub fn structured() -> Vec<Set> {
-    let set = |name, len, keys| Set { name, len, keys };
+    let set = Set::new;
     let mut sets = Vec::new();
     for len in [20, 24, 29, 32, 36, 40, 44, 48, 56, 64, 96, 128] {
         sets.push(set("sequential IPv6 networks", len, v6_run));
@@ -69,11 +101,130 @@ pub fn structured() -> Vec<Set> {
 
 /// The set that an IPv6 address written as two plain words must fail.
 pub fn v6_twenties() -> Set {
-    Set {
-        name: "sequential IPv6 networks",
-        len: 20,
-        keys: v6_run,
+    Set::new("sequential IPv6 networks", 20, v6_run)
+}
+
+/// Routes from files: one prefix per line, each network once, in the order they came.
+pub struct Public {
+    pub v4: Vec<V4Prefix>,
+    pub v6: Vec<V6Prefix>,
+}
+
+impl Public {
+    /// Reads every file. An empty list of files is no table, and not an empty one.
+    pub fn read(files: &[&str]) -> Result<Option<Self>, String> {
+        if files.is_empty() {
+            return Ok(None);
+        }
+        let mut lines = Vec::new();
+        for file in files {
+            let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
+            for (index, line) in text.lines().enumerate() {
+                let prefix = parse(line)
+                    .ok_or_else(|| format!("{file}, line {}: not a prefix: {line:?}", index + 1))?;
+                lines.push(prefix);
+            }
+        }
+        let mut public = Self {
+            v4: Vec::new(),
+            v6: Vec::new(),
+        };
+        for prefix in distinct(lines.into_iter()) {
+            match prefix {
+                Prefix::V4(prefix) => public.v4.push(prefix),
+                Prefix::V6(prefix) => public.v6.push(prefix),
+            }
+        }
+        if public.v4.is_empty() || public.v6.is_empty() {
+            return Err("the public table needs both IPv4 and IPv6 prefixes".into());
+        }
+        Ok(Some(public))
     }
+
+    /// Both families in one list, IPv4 first.
+    pub fn mixed(&self) -> Vec<Prefix> {
+        let v4 = self.v4.iter().map(|&prefix| prefix.into());
+        v4.chain(self.v6.iter().map(|&prefix| prefix.into()))
+            .collect()
+    }
+
+    /// The public sets of design section 4. Each start shuffles the table again.
+    pub fn sets(&self) -> Vec<Set> {
+        let mixed = self.mixed();
+        let (v4, v6) = mixed.split_at(self.v4.len());
+        let set = |name, prefixes: &[Prefix]| {
+            let prefixes = prefixes.to_vec();
+            Set {
+                name,
+                len: None,
+                keys: Box::new(move |random| {
+                    let mut keys: Vec<Key> = prefixes.iter().copied().map(Key::Prefix).collect();
+                    random.shuffle(&mut keys);
+                    keys
+                }),
+            }
+        };
+        vec![
+            set("public IPv6 table", v6),
+            set("public IPv4 table", v4),
+            set("public table, both families", &mixed),
+        ]
+    }
+}
+
+fn parse(line: &str) -> Option<Prefix> {
+    Some(match line.trim().parse().ok()? {
+        IpNet::V4(net) => Prefix::V4(v4(net.addr().to_bits(), net.prefix_len())),
+        IpNet::V6(net) => Prefix::V6(v6(net.addr().to_bits(), net.prefix_len())),
+    })
+}
+
+/// Drops repeats and keeps the order.
+fn distinct<T: Copy + Eq + Hash>(items: impl Iterator<Item = T>) -> impl Iterator<Item = T> {
+    let mut seen = HashSet::new();
+    items.filter(move |&item| seen.insert(item))
+}
+
+/// Distinct IPv4 networks at random places, with lengths close to those of a real table.
+pub fn scattered_v4(random: &mut Random, count: usize) -> Vec<V4Prefix> {
+    const LENGTHS: [u8; 10] = [24, 24, 24, 24, 24, 24, 23, 22, 21, 20];
+    let route = || v4(random.v4(), LENGTHS[random.below(LENGTHS.len())]);
+    distinct(std::iter::repeat_with(route))
+        .take(count)
+        .collect()
+}
+
+/// Distinct IPv6 networks at random places in 2000::/3, with lengths close to those of a
+/// real table.
+pub fn scattered_v6(random: &mut Random, count: usize) -> Vec<V6Prefix> {
+    const LENGTHS: [u8; 10] = [48, 48, 48, 48, 48, 44, 40, 36, 32, 29];
+    let route = || {
+        let addr = 1 << 125 | random.v6() >> 3;
+        v6(addr, LENGTHS[random.below(LENGTHS.len())])
+    };
+    distinct(std::iter::repeat_with(route))
+        .take(count)
+        .collect()
+}
+
+/// `count` routes in random order. Each prefix has one to four path IDs, counted from 1.
+/// Gives fewer if the prefixes run out.
+pub fn paths(random: &mut Random, prefixes: &[Prefix], count: usize) -> Vec<Path> {
+    let mut paths = Vec::with_capacity(count + 3);
+    for &prefix in prefixes {
+        if paths.len() >= count {
+            break;
+        }
+        for id in 1..=1 + random.below(4) as u32 {
+            paths.push(match prefix {
+                Prefix::V4(prefix) => V4Path::new(prefix, id).into(),
+                Prefix::V6(prefix) => V6Path::new(prefix, id).into(),
+            });
+        }
+    }
+    paths.truncate(count);
+    random.shuffle(&mut paths);
+    paths
 }
 
 /// `count` consecutive networks. The run wraps at the end of the address space.
@@ -170,4 +321,36 @@ fn v4_every_length(random: &mut Random, longest: u8) -> Vec<Key> {
     (0..=longest)
         .map(|len| Key::Prefix(v4(addr, len).into()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_table_has_each_network_once_and_no_bad_line() {
+        let file = std::env::temp_dir().join(format!("slash-lab-{}.txt", std::process::id()));
+        let read = |text: &str| {
+            std::fs::write(&file, text).unwrap();
+            Public::read(&[file.to_str().unwrap()])
+        };
+        let public = read("192.0.2.0/24\n2001:db8::/32\n192.0.2.1/24\n").unwrap();
+        assert_eq!(public.unwrap().mixed().len(), 2);
+        assert!(read("192.0.2.0/24\n").is_err());
+        let error = read("192.0.2.0/24\n2001:db8::/129\n").err().unwrap();
+        assert!(error.contains("line 2"));
+        std::fs::remove_file(&file).unwrap();
+        assert!(Public::read(&[]).unwrap().is_none());
+    }
+
+    #[test]
+    fn paths_are_distinct_and_as_many_as_asked() {
+        let mut random = Random(1);
+        let prefixes: Vec<Prefix> = scattered_v6(&mut random, 1000)
+            .into_iter()
+            .map(Prefix::V6)
+            .collect();
+        let paths = paths(&mut random, &prefixes, 1001);
+        assert_eq!(distinct(paths.into_iter()).count(), 1001);
+    }
 }

@@ -43,10 +43,20 @@ package:
 big-endian:
     cargo +nightly miri test --locked -p slash-hash --test encoding --test keys --target s390x-unknown-linux-gnu
 
-# Count the bytes that tables take, and check how keys spread.
-lab:
+# Count the bytes that tables take, check how keys spread, and check that the speed test runs.
+# Give files of public routes, one prefix per line, to check those too.
+lab *files:
     cargo run --release --locked -p slash-lab -- memory
-    cargo run --release --locked -p slash-lab -- spread
+    cargo run --release --locked -p slash-lab -- spread {{files}}
+    cargo run --release --locked -p slash-lab -- speed --smoke {{files}} >/dev/null
+
+# Build the speed test three times, each with another function alignment.
+speed-build:
+    crates/slash-lab/speed.sh build target/speed
+
+# Measure those builds on one core of a quiet machine, and judge them. Compiles nothing.
+speed results core *files:
+    crates/slash-lab/speed.sh run target/speed {{results}} {{core}} {{files}}
 
 # Run the tests on the minimum supported Rust version.
 msrv:

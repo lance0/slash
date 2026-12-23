@@ -12,10 +12,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use rustc_hash::FxBuildHasher;
 
 use crate::baseline;
-use crate::routes::{self, Key, Random, Set};
+use crate::routes::{self, Key, Public, Random, Set};
 
 /// Keep in step with Cargo.toml.
-const FX: &str = "rustc-hash 2.1.4";
+pub const FX: &str = "rustc-hash 2.1.4";
 const STD: BuildHasherDefault<DefaultHasher> = BuildHasherDefault::new();
 
 const STARTS: usize = 12;
@@ -79,7 +79,7 @@ const PLAIN_WORDS: Arm = Arm {
 
 /// The mean and p99 ceilings of a line in `KNOWN`.
 fn ceilings(set: &Set, arm: &Arm, group_width: usize) -> Option<(f64, f64)> {
-    let line = (group_width, set.name, set.len);
+    let line = (group_width, set.name, set.len?);
     KNOWN
         .iter()
         .find(|known| arm.name == ARMS[0].name && (known.0, known.1, known.2) == line)
@@ -100,7 +100,7 @@ fn judge(ceilings: Option<(f64, f64)>, row: &Row) -> (&'static str, bool) {
 
 /// Runs every set and prints the results. False if a slash key broke a limit that
 /// `KNOWN` does not excuse, if one in `KNOWN` broke none, or if plain words passed.
-pub fn run() -> bool {
+pub fn run(public: Option<&Public>) -> bool {
     println!("{FX} and the standard DefaultHasher, next to random digests.");
     println!("Each line is the worst of {STARTS} random starts and three loads.");
     println!("mean is a ratio, and the rest are differences. Limits: mean 1.10, p99 +1,");
@@ -121,7 +121,15 @@ pub fn run() -> bool {
         digests(std)
     );
 
-    let sets = routes::structured();
+    let mut sets = routes::structured();
+    match public {
+        Some(public) => {
+            let (v4, v6) = (public.v4.len(), public.v6.len());
+            println!("Public table: {v4} IPv4 and {v6} IPv6 networks. Each start shuffles it.");
+            sets.extend(public.sets());
+        }
+        None => println!("The public table was NOT RUN: no file was given."),
+    }
     let twenty = routes::v6_twenties();
     let mut verdicts = Vec::new();
     let mut passed = true;
@@ -183,7 +191,7 @@ impl Row {
         print!(
             "{:<31}{:<5}{:<16}",
             set.name,
-            format!("/{}", set.len),
+            set.len.map_or(String::new(), |len| format!("/{len}")),
             arm.name
         );
         if self.small {
@@ -203,8 +211,8 @@ impl Row {
 
 /// Runs one set from every start and holds it to the limits in design section 4.
 fn check(set: &Set, arm: &Arm, group_width: usize) -> Row {
-    let mut random = Random(u64::from(set.len));
-    let count = (set.keys)(&mut random, set.len).len();
+    let mut random = Random(set.len.map_or(0, u64::from));
+    let count = set.keys(&mut random).len();
     let size = 1 << count.ilog2();
     let fills = [
         (size, size * 2),
@@ -225,7 +233,7 @@ fn check(set: &Set, arm: &Arm, group_width: usize) -> Row {
         ..Row::default()
     };
     for _ in 0..STARTS {
-        let keys = (set.keys)(&mut random, set.len);
+        let keys = set.keys(&mut random);
         let digests: Vec<u64> = keys.into_iter().map(arm.digest).collect();
         let repeats = count - distinct(&digests);
         let mut within = true;
