@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Spread and memory measurements for slash-hash"
+description = "Spread, memory and speed measurements for slash-hash"
 publish = false
 
 [dependencies]

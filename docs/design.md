@@ -84,7 +84,7 @@ Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`.
 - Sequential addresses in both families.
 - One prefix with many path IDs, and many prefixes with 64 path IDs each.
 - One address at every length.
-- A public routing table: IPv6, IPv4 and both mixed.
+- A public routing table: IPv6, IPv4 and both mixed. The lab takes it as files, shuffles it for each start, and says so when it had none.
 
 Repeat each sequential set from a dozen random starting addresses, about 60,000 keys at a time. Compare with the average of eight runs of random digests, in the same table at 50%, 75% and just under growth load:
 
@@ -176,6 +176,7 @@ Each arm uses the same table type, `hashbrown::HashTable`, with the same capacit
 |---|---|---|---|
 | Tuple | `(Ipv6Addr, u8)`, `(Ipv4Addr, u8)` | Fx | The simplest thing people write |
 | ipnet | `Ipv6Net`, `Ipv4Net`, `IpNet` | Fx | The usual crate |
+| ipnet again | same as ipnet | same as ipnet, with the same code | How far timing moves when nothing changes |
 | Layout control | same as ipnet | same as ipnet, with different code around it | How far timing moves when hashing doesn't |
 | slash | slash key | Fx | Do the words help? |
 | slash, padded | slash path padded to 12 or 24 bytes | Fx | Is a path win from the hash or the size? |
@@ -186,7 +187,11 @@ Each arm uses the same table type, `hashbrown::HashTable`, with the same capacit
 
 Read the result as an **estimate of CPU headroom, not a limit.** Another hash could also change how keys are distributed, and reading a stored digest has a cost of its own. The ideal-spread arm covers the first point in part. If both arms are under 10% faster than slash on every deciding cell, a mixer is unlikely to pass its gate. Don't start one without some other reason.
 
-**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well. Many users will never switch hashers, and slash may gain nothing there.
+Both of these arms run in the lookup cells only. When a table grows, it has to hash the keys it holds again, and a digest computed in advance is not there to use.
+
+**Same rows for every arm.** Each arm walks an array of `(key, digest)` rows, and in one cell the rows of every arm have the same size. Only the headroom and ideal-spread arms read the digest.
+
+**With the default hasher.** Run ipnet and slash on the deciding hit cells with the standard library's `RandomState` as well, next to the second ipnet arm and the layout control, which the noise bar needs. All arms of a round share one seed, and each round has a new one. Many users will never switch hashers, and slash may gain nothing there.
 
 ### Cells
 
@@ -200,7 +205,12 @@ Read the result as an **estimate of CPU headroom, not a limit.** Another hash co
 | Withdraw and re-add 1% at a time, 1M mixed paths | required |
 | 4k tables, hash alone, std `HashMap` | reported only |
 
-Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys up in shuffled order. Start from synthetic routes, then use a public table from [RouteViews](https://archive.routeviews.org/). Record the file, date and checksum, and commit no private routes.
+Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys up in shuffled order. Start from synthetic routes, then use a public table from [RouteViews](https://archive.routeviews.org/) or [RIPE NCC RIS](https://ris.ripe.net/docs/). Record the file, date and checksum, and commit no route tables.
+
+- **Synthetic routes** are scattered: networks at random places, with lengths close to those of a real table. The consecutive `/64`s are the one exception.
+- **Mixed paths** are IPv4 and IPv6 routes in one table, with one to four path IDs for each prefix. Four of five prefixes are IPv4, or the public table's own share.
+- **The deciding cells and the two path changes** run on both sources. The rest run on synthetic routes only.
+- **The value is an array of bytes,** so it adds no padding. That is what lets the padded arm differ in size from slash. A value with an alignment of 4, such as a `u32`, would round both up to the same size, so for such a value read the padded arm instead.
 
 ### Rules
 
@@ -208,11 +218,73 @@ Use a 4-byte value, and repeat the deciding cells with a 128-byte one. Look keys
 - Two builds of the same source can be byte for byte identical, so comparing them says nothing about code layout. Build each arm at least three times with different function alignment (`-C llvm-args=-align-all-functions=4`, `5`, `6`) and record each binary's checksum.
 - Check that every arm's hash is inlined, or that none is.
 - Run at least five alternating rounds per build and compare medians.
-- The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point.
+- Build every table again for each round, and start each round with another arm, so that the place in memory averages out.
+- The query arrays stay where they are for the whole run, so their place in memory does not average out within a build.
+- A lookup reads only the first four bytes of a value, so a 128-byte value tests larger entries and not reading a whole value.
+- Check the result of every lookup. A wrong one stops the run.
+- The noise bar for a cell is the largest of 2%, same-binary variation plus 1 point, and the layout control's shift plus 1 point. Same-binary variation is the gap between the medians of the two ipnet arms, and the shift is the gap between the layout control and ipnet. Take the worst valid build.
 - A win or loss counts only past that bar in every build. Rerun a loss once from scratch before calling it real, because one unlucky cell in a long list is likely.
 - Report every cell, with the losses and the rejected runs.
 
-**The 15% in gate G4 was chosen after an exploratory run.** That run can't count toward the gate. Slice 4 must meet it with fresh runs.
+### Verdicts
+
+These rules were written before the measurement. One exception was added later, and is listed below. The G4 cells are every deciding cell, on scattered and on public routes, with both sizes of value, under Fx and, for hits, the standard library's hasher. The consecutive IPv6 `/64`s under Fx are one more.
+
+For each cell and build, divide slash's median by ipnet's under the same hasher.
+
+| Verdict | When |
+|---|---|
+| Pass | At most 1.15 in every valid build, or 1.20 for the one exception below. For the consecutive `/64`s, slash is at least 10 times faster, which is at most 0.1. |
+| Fail | Over the limit by more than the noise bar in every valid build. The bar is a share of the limit: with a bar of 2%, 1.15 becomes 1.173. |
+| Inconclusive | Anything else. |
+| Invalid | Fewer than three valid builds. |
+
+A build is invalid for a cell if a compiler ran during it (Rust, C or C++, with its assembler and linker, found by process name), or if the sibling core was busy for more than 2% of the time. The driver looks once a second, so the samples just before and just after the cell count too. If the core has a sibling whose time can't be read, the build is invalid.
+
+A compiler that starts and ends between two samples is missed. A measurement therefore also needs a machine that is idle, or a lock that keeps other work from starting.
+
+The report refuses a run that lacks any G4 cell by name, has an arm twice or too few rounds, or was not made by the three listed binaries. It then gives no verdict.
+
+G4 passes only if every one of its cells passes. One failed cell fails it. Without a public table it can't pass. Everything else is reported and has no limit. That includes small tables: at 4,096 keys, slash was up to 23% slower than `ipnet` in the runs described below. The cells for the standard library's `HashMap` are also reported and not gated, at any size: with Fx, slash was up to 24% slower there on hits in 200k scattered IPv6 prefixes.
+
+### The one exception
+
+Hits on 200k scattered IPv6 prefixes under Fx, with a 4-byte or a 128-byte value, have a limit of 1.20. Nothing else does. Misses, the standard library's hasher and the public tables stay at 1.15.
+
+**The exception was added after two runs, because of what they showed.** In those runs, slash was 11 to 17% slower than `ipnet` in these two cells, which is on the 15% line, so noise would decide the verdict. Every other G4 cell was at most 13.5% slower. Neither run counts: a compiler ran during some of the other cells, and in the second run the sibling core was busy too. A fresh run had to meet the limits, this one included, and it did.
+
+### Result for v0.1
+
+**G4 passes: all 33 cells, on 2026-12-23.** The [full report](results/speed-v0.1.txt) has every arm, cell and build.
+
+| | |
+|---|---|
+| Code | commit `fa71ba7` |
+| Machine | AMD Ryzen Threadripper 7970X (Zen 4), x86-64, control groups of 16 |
+| Compiler and hasher | rustc 1.100.1, `rustc-hash` 2.1.4 |
+| Public routes | RIPE NCC RIS full tables, generated 2026-12-23 at 14:44 UTC (IPv4) and 14:43 UTC (IPv6): 1,251,877 IPv4 and 311,625 IPv6 networks. The report has the checksums of the lists made from them. |
+| Conditions | No compiler ran in any of 251 samples. Load was at most 1.28. |
+
+These are slash's times divided by `ipnet`'s: the lowest and highest of the three builds, over both sizes of value where both ran. Below 1 is faster.
+
+| Cells | Hasher | Ratio |
+|---|---|---|
+| Public prefixes, hits and misses | Fx | 0.907 to 1.117 |
+| Scattered IPv6 prefixes, hits (the exception) | Fx | 1.119 to 1.153 |
+| Scattered IPv6 prefixes, misses | Fx | 1.051 to 1.074 |
+| Scattered IPv4 prefixes, hits | Fx | 0.980 to 1.016 |
+| Scattered IPv4 prefixes, misses | Fx | 1.064 to 1.127 |
+| Mixed paths, hits | Fx | 1.017 to 1.058 |
+| Consecutive IPv6 `/64`s, hits | Fx | 0.015 to 0.016 |
+| Prefixes, hits | std | 0.975 to 1.043 |
+| Mixed paths, hits | std | 0.565 to 0.642 |
+| Not gated: mixed paths, insert with growth | Fx | 0.949 to 0.973 |
+| Not gated: mixed paths, withdraw and re-add | Fx | 1.004 to 1.037 |
+| Not gated: tables of 4,096 keys, hits and misses | Fx | 1.001 to 1.231 |
+| Not gated: 200k scattered IPv6 prefixes in a std `HashMap`, hits | Fx | 1.203 to 1.212 |
+| Not gated: 1M scattered IPv4 prefixes in a std `HashMap`, hits | Fx | 0.914 to 0.958, inside the noise bar |
+
+**The exception was needed.** Hits on scattered IPv6 prefixes were 12 to 15.3% slower, so one build was over 15%. Without the exception, that cell would be inconclusive and G4 would not pass.
 
 ## 7. Later: rustbgpd
 

@@ -78,7 +78,7 @@ jobs:
         run: cargo package --locked -p slash-hash
 
   lab:
-    name: Spread and memory (${{ matrix.name }})
+    name: Spread, memory and speed smoke test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -96,6 +96,8 @@ jobs:
           toolchain: stable
       - run: cargo run --release --locked -p slash-lab -- memory
       - run: cargo run --release --locked -p slash-lab -- spread
+      # Checks that every arm finds the right routes. Its times mean nothing here.
+      - run: cargo run --release --locked -p slash-lab -- speed --smoke
 
   # The hash words are the same on every platform. Miri runs these tests as if on each.
   # It is too slow for the map tests, which do not depend on the platform.

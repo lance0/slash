@@ -19,6 +19,7 @@ slash/
 ├── assets/                    README banner and mascot
 ├── docs/
 │   ├── README.md              index
+│   ├── results/               the speed report behind G4
 │   └── contract.md  design.md  crate-map.md  comparison.md
 ├── formal/keys/               Lean model, proofs and case writer
 └── crates/
@@ -38,12 +39,14 @@ slash/
     │       └── proofs.rs      Kani proofs
     └── slash-lab/             slice 3, publish = false
         ├── Cargo.toml
+        ├── speed.sh           builds and runs the speed test
         └── src/
-            ├── main.rs        `spread`, `memory`, `speed`
+            ├── main.rs        `spread`, `memory`, `speed`, `report`
             ├── baseline.rs    tuple, ipnet, layout control
-            ├── routes.rs      seeded synthetic routes, later a table reader
+            ├── routes.rs      seeded synthetic routes, public table reader
             ├── spread.rs      table simulator, limits, hostile sets
-            └── speed.rs       arms, cells, rounds
+            ├── speed.rs       arms, cells, rounds
+            └── report.rs      noise bar and verdicts for three builds
 ```
 
 `slash-hash` never depends on the lab or on rustbgpd. Create a file in the slice that needs it, and not before.
@@ -130,7 +133,7 @@ Add `speed.rs` and run design section 6 on the quiet machine.
 - [ ] The slash and headroom arms walk the same query array, and the report calls the result an estimate.
 - [ ] The deciding hit cells are also run with the std hasher.
 - [ ] The public routing table passes the spread limits. **This closes G2.**
-- [ ] The report says pass, fail or invalid for G4, with every cell. **This closes G4.**
+- [ ] The report says pass, fail, inconclusive or invalid for G4, with every cell. **This closes G4.**
 
 ### Slice 5: publish
 
