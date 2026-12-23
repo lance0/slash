@@ -7,9 +7,9 @@ This file covers v0.1. Later releases are in the [roadmap](../ROADMAP.md).
 
 ## 1. The idea
 
-Rust already has compact prefixes. `(Ipv6Addr, u8)` and `ipnet::Ipv6Net` are 17 bytes, the same as slash. What they don't have is an identity made for lookup:
+Rust already has compact prefixes. `(Ipv6Addr, u8)` and `ipnet::Ipv6Net` are 17 bytes, the same as slash. What they lack for lookup:
 
-- **One network, several keys.** Tuples and `ipnet` keep host bits, so `192.0.2.1/24` and `192.0.2.0/24` are two map entries.
+- **One network, several keys.** Tuples and `ipnet` keep host bits, so `192.0.2.1/24` and `192.0.2.0/24` are two map entries. `cidr` and `ip_network` do fix this one.
 - **Padding on paths.** Adding a `u32` path ID takes a prefix from 5 to 12 bytes, or from 17 to 24.
 - **IPv6 clusters under Fx.** On little-endian machines, the bits that differ between neighboring networks land at the top of the hashed word, and Fx only carries bits upward.
 
@@ -37,7 +37,7 @@ With the standard library's default hasher there is no such gap, and slash claim
 
 **The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4.
 
-**IPv6 halves are folded, and this is for Fx.** The reasoning holds for rustc-hash 2.x on 64-bit targets:
+**IPv6 halves are folded, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets. Earlier 2.x versions rotate by 20 and not 26.
 
 1. Fx adds a word and multiplies. An input bit only affects the same bit and those above it.
 2. `finish` rotates left by 26. A hashbrown table then takes its tag from the top 7 bits, which were bits 31 to 37 before the rotation, and its slot from the low bits, which started at bit 38.
@@ -58,13 +58,13 @@ This improves the input for that hasher. It doesn't show better spread in genera
 - **Enums.** `Prefix::V6(p)` and `p` write the same words. The same holds for `Addr`, `Path` and IPv4.
 - **Layout.** Compile-time size and alignment assertions for every type.
 - **Maps.** Run random insert, replace, get, remove and grow sequences against a `BTreeMap` keyed by the decoded identity. Repeat with a hasher that returns the same digest for every key.
-- **Mutants.** Each of these must make a test fail: drop the tag, drop the length, drop the path ID, drop `lo`, use a wrong mask, shift the IPv4 address by 5, change the fold shift.
+- **Mutants.** Each of these must make a test fail: drop the tag, drop the length, keep only 6 bits of an IPv6 length, drop the path ID, drop `lo`, use a wrong mask, shift the IPv4 address by 5, change the fold shift.
 
 No formal proof or fuzzing is planned for v0.1. Fuzzing starts in v0.2 with parsing.
 
 ## 4. Spread tests
 
-Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
+Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. Record the Rust version too, because the tuple and `ipnet` words come from the standard library. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
 
 ### Structured sets, with limits
 
@@ -91,7 +91,7 @@ Run the same sets with the standard library's `DefaultHasher`. **It must pass to
 
 The round 3 sketch met them with both hashers on every set it tried, but not the public table.
 
-**Open: IPv6 `/24`.** A later sketch with rustc-hash 2.1.4 failed one limit. At 60,000 keys and 50% load, sequential `/24`s gave 0.061 false tag matches per lookup, against a limit of 0.053. All twelve starting addresses failed. The other sequential and path sets passed. Settle this before slice 3, because a fix could change the IPv6 words in contract section 4.
+**Open: the fold is too weak for some runs.** With rustc-hash 2.1.4, it failed 207 of 2,172 regular IPv6 runs, with lengths from 17 to 128 and steps from 1 to 256. Every sequential `/24` run failed. On a public table of 311,625 IPv6 prefixes it was as good as random, so only long, regular runs are affected. The leading fix is to write the address as 16 bytes, because Fx mixes byte strings with a wide multiply. Settle this before slice 3. It changes the IPv6 words in contract section 4.
 
 If a set fails, fix the encoding. Don't wave it through on a good timing.
 

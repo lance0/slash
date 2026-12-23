@@ -88,7 +88,7 @@ The fields are already padding-free. This release makes their order a promise: n
 
 - `as_bytes` and `from_bytes`. Reading always checks the length and the host bits, so bytes from outside can't create an invalid key.
 - An optional `zerocopy` feature: safe to view as bytes, checked when reading.
-- An eBPF example. Kernel hash maps compare raw key bytes, so stray padding there means missed lookups.
+- An eBPF hash map example. LPM tries need a different layout, with a native `u32` length first. Kernel hash maps compare raw key bytes, so stray padding there means missed lookups.
 - A small C header for the same structs.
 
 The hash words stay separate and are still not a storage format.
