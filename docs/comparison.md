@@ -37,6 +37,9 @@ host bits or clear them.
   as `192.0.2.1/24`. As a map key, that makes two entries for one network.
 - **The spread row is about Fx on 64-bit machines.** The standard library's default hasher
   spreads all four well.
+- **Another hasher also fixes the clustering.** In an early run on x86-64, `ipnet` keys with
+  foldhash, hashbrown's default, looked up consecutive `/64`s about as fast as slash keys.
+  slash helps when you want Fx, or don't control which hasher is used.
 - **slash isn't always faster.** In an early run on x86-64 with `rustc-hash` 2.1.4, IPv4
   hits on a public table were 5 to 8% slower than with `ipnet`. Two patterns also spread
   worse than `ipnet` in simulated aarch64 tables. The design lists these
