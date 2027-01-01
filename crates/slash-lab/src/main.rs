@@ -4,6 +4,7 @@
 //! `speed` times lookups and changes, and `report` judges what three builds of it printed.
 
 mod baseline;
+mod prefetch;
 mod report;
 mod routes;
 mod speed;
@@ -27,6 +28,7 @@ const GROUP_WIDTH: usize = if cfg!(target_feature = "sse2") { 16 } else { 8 };
 const USAGE: &str = "usage: slash-lab memory
        slash-lab spread [FILE...]
        slash-lab speed [--smoke] [FILE...]
+       slash-lab prefetch [--smoke]
        slash-lab report DIRECTORY
 
 Each FILE holds public routes, one prefix per line. `speed` is one build of three:
@@ -42,6 +44,8 @@ fn main() -> ExitCode {
         }
         ["speed", "--smoke", ref files @ ..] => speed(files, true),
         ["speed", ref files @ ..] => speed(files, false),
+        ["prefetch", "--smoke"] => prefetch::run(true).map(|()| true),
+        ["prefetch"] => prefetch::run(false).map(|()| true),
         ["report", directory] => report::run(directory),
         _ => Err(USAGE.into()),
     };
