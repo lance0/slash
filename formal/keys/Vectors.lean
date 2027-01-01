@@ -26,6 +26,7 @@ def bswap64 (x : Nat) : Nat :=
 
 def Keys.Write.show : Write → String
   | .u64 v => s!"u64:{hex v}"
+  | .u32 v => s!"u32:{hex v}"
   | .bytes v => s!"bytes:{hex v}"
   | .short addr first => s!"bytes:{hex (addr * 2 ^ 64 + bswap64 first)}"
 

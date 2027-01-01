@@ -8,6 +8,7 @@ namespace Keys
 /-- One call on the hasher. -/
 inductive Write where
   | u64 (value : Nat)
+  | u32 (value : Nat)
   /-- Sixteen bytes, as the big-endian number they spell. -/
   | bytes (value : Nat)
   /-- A short IPv6 block: the top 64 address bits, then a word little-endian. -/
@@ -81,7 +82,7 @@ structure Mix where
 /-- What follows the first word. -/
 def Key.rest (m : Mix) : Key → List Write
   | .addr .v4 _ | .pfx .v4 _ => []
-  | .path .v4 _ id => [.u64 id]
+  | .path .v4 _ id => [.u32 id]
   | .addr .v6 a => m.writes a
   | .pfx .v6 p | .path .v6 p _ => m.writes p.addr
 
