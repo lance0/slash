@@ -25,6 +25,14 @@ pub(crate) fn write_v6<H: Hasher>(state: &mut H, first: u64, addr: &[u8; 16]) {
     state.write(addr);
 }
 
+/// Keeps the long IPv6 arm from being if-converted into the short one. On aarch64, LLVM
+/// otherwise computes both encodings and selects with `csel`, so every short lookup pays for
+/// a long hash too. `black_box(())` emits no code and only stops that conversion.
+#[inline(always)]
+pub(crate) fn keep_long_arm_separate() {
+    core::hint::black_box(());
+}
+
 /// IPv6 prefix with length 64 or less: the low 64 bits of the address are zero, so the first
 /// word (tag, length, path ID) takes their place. One 16-octet write replaces the word and
 /// address writes, and Fx still folds the block as bytes. The first 8 octets are the top

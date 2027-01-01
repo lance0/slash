@@ -197,6 +197,7 @@ impl Hash for V6Prefix {
         if self.len <= 64 {
             encode::write_v6_short(state, first, &self.addr);
         } else {
+            encode::keep_long_arm_separate();
             encode::write_v6(state, first, &self.addr);
         }
     }
@@ -339,6 +340,7 @@ impl Hash for V6Path {
         if self.prefix.len <= 64 {
             encode::write_v6_short(state, first, &self.prefix.addr);
         } else {
+            encode::keep_long_arm_separate();
             encode::write_v6(state, first, &self.prefix.addr);
         }
     }
