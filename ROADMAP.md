@@ -100,9 +100,9 @@ These tags are reserved. The words are drafts, and each must pass G1 and G2 befo
 | Tag | Key | First word, below the tag | Then |
 |---|---|---|---|
 | 7 | `V6Scoped` | `zone` | the address |
-| 8 | `V4Vpn` | `addr << 6 \| len` | `rd` |
+| 8 | `V4Vpn` | `addr << 8 \| len` | `rd` |
 | 9 | `V6Vpn` | `len` | `rd`, the address |
-| 10 | `V4VpnPath` | `addr << 6 \| len` | `rd`, `path_id` |
+| 10 | `V4VpnPath` | `addr << 8 \| len` | `rd`, `path_id` |
 | 11 | `V6VpnPath` | `path_id << 8 \| len` | `rd`, the address |
 | 12, 13 | `V4Flow`, `V4Conversation` | `ends` | `src << 32 \| dst` |
 | 14, 15 | `V6Flow`, `V6Conversation` | `ends` | both addresses |

@@ -109,17 +109,12 @@ Run the same sets with the standard library's `DefaultHasher`. **It must pass to
 
 ### Known weak patterns
 
-One set breaks a limit under Fx (rustc-hash 2.1.4) with groups of 8, from all 12 starting addresses. This is the worst result:
+No set breaks a limit under Fx (rustc-hash 2.1.4) at either group width. The two patterns that v0.1 listed are now within the limits:
 
-| Set | Mean probe groups, limit 1.10× | 99th percentile, limit + 1 |
-|---|---|---|
-| Sequential IPv4 `/32` networks | 1.413× random | random + 2 groups |
+- Sequential IPv4 `/32` networks changed their mean from 1.413× random to 0.994× at groups of 8 when the IPv4 address moved up two bits, from `addr << 6` to `addr << 8`.
+- One IPv6 `/48` with many path IDs changed its mean from 1.605× random to 1.004× at groups of 8 when short IPv6 keys began writing one 16-octet block.
 
-It stays within the other limits, and within every limit with groups of 16. The tuple and `ipnet` keys pass it at either width.
-
-The one IPv6 `/48` with many path IDs that v0.1 listed is now within the limits: the short IPv6 block changed its mean from 1.605× random to 1.004× at groups of 8, and the lab no longer marks it as known.
-
-**Why v0.1 keeps it.** Writing whole keys as bytes removes the IPv4 pattern, but it costs more on ordinary tables. In a run on x86-64 with rustc-hash 2.1.4, taking medians of three builds, IPv4 hits on a public table went from 5 to 8% slower than `ipnet` to 17 to 27% slower.
+The lab no longer marks either pattern as known.
 
 **The rule for a failure.** A known pattern needs an entry here with its cost, and the owner's agreement. The lab lists the same patterns, and fails if a listed one starts to pass or gets worse than its entry, so the list stays current. For any other failure, fix the encoding.
 
