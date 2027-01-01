@@ -398,7 +398,7 @@ impl Hash for V4Path {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_u64(head(encode::V4_PATH, self.prefix.payload()));
-        state.write_u64(u64::from(self.path_id()));
+        state.write_u32(self.path_id());
     }
 }
 

@@ -18,6 +18,9 @@ impl Hasher for Writes {
     fn write_u64(&mut self, word: u64) {
         self.0.push(format!("u64:{word:x}"));
     }
+    fn write_u32(&mut self, word: u32) {
+        self.0.push(format!("u32:{word:x}"));
+    }
     fn finish(&self) -> u64 {
         unreachable!("keys must not call finish")
     }

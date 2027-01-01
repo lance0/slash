@@ -57,7 +57,7 @@ It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x h
 
 ## 3. Correctness tests
 
-- **Round trip.** Capture the writes with a test `Hasher` that accepts only `write_u64` and 16-byte writes, and panics on any other. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
+- **Round trip.** Capture the writes with a test `Hasher` that accepts only `write_u64`, `write_u32` and 16-byte writes, and panics on any other. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
 - **Vectors.** Every row of the contract's table.
 - **Construction.** Lengths 33 and 129 fail. `new` clears host bits, and doing it twice changes nothing. `strict` accepts exactly the addresses that `new` leaves unchanged.
 - **Enums.** `Prefix::V6(p)` and `p` write the same words. The same holds for `Addr`, `Path` and IPv4.

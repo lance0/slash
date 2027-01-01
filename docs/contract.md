@@ -131,7 +131,7 @@ Each key writes a first word with `Hasher::write_u64`, then at most one more wri
 | 2 | `V6Addr` | `0` | the address |
 | 3 | `V4Prefix` | `addr << 6 \| len` | |
 | 4 | `V6Prefix` | `len` | the address; for `len <= 64`, one 16-octet block instead |
-| 5 | `V4Path` | `addr << 6 \| len` | `path_id`, with `write_u64` |
+| 5 | `V4Path` | `addr << 6 \| len` | `path_id`, with `write_u32` |
 | 6 | `V6Path` | `path_id << 8 \| len` | the address; for `len <= 64`, one 16-octet block instead |
 
 Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
@@ -144,7 +144,7 @@ Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 
 ### Test vectors
 
-`u64` words are 16 hex digits. IPv6 addresses and short IPv6 blocks are shown as one 16-byte write, in octet order.
+`u64` words are 16 hex digits and `u32` words are 8 hex digits. IPv6 addresses and short IPv6 blocks are shown as one 16-byte write, in octet order.
 
 | Key | Writes |
 |---|---|
@@ -155,7 +155,7 @@ Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 | `::/0` | `00000000000000000000000000000004` |
 | `2001:db8::/32` | `20010db8000000002000000000000004` |
 | `2001:db8::/65` | `0400000000000041`, `20010db8000000000000000000000000` |
-| `192.0.2.0/24` path 7 | `0500003000008018`, `0000000000000007` |
+| `192.0.2.0/24` path 7 | `0500003000008018`, `00000007` |
 | `2001:db8::/32` path 7 | `20010db8000000002007000000000006` |
 | `2001:db8::/32` path 4294967295 | `20010db80000000020ffffffff000006` |
 

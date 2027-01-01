@@ -165,7 +165,7 @@ theorem long_prefix_free (m : Mix) {j k : Key} (hj : j.Valid) (hk : k.Valid)
     first
     | have := m.injective a b (by omega) (by omega) rest
     | have := List.head_eq_of_cons_eq rest
-      simp only [Write.u64.injEq] at this
+      simp only [Write.u32.injEq] at this
     | have := payload
   all_goals simp
   all_goals omega
