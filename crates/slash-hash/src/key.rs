@@ -308,22 +308,27 @@ impl fmt::Display for V4Prefix {
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V6Path {
-    prefix: V6Prefix,
+    len: u8,
     path_id: [u8; 4],
+    addr: [u8; 16],
 }
 
 impl V6Path {
     /// Builds a route key. Any path ID is valid, zero included.
     pub const fn new(prefix: V6Prefix, path_id: u32) -> Self {
         Self {
-            prefix,
+            len: prefix.len,
             path_id: path_id.to_be_bytes(),
+            addr: prefix.addr,
         }
     }
 
     /// The prefix.
     pub const fn prefix(self) -> V6Prefix {
-        self.prefix
+        V6Prefix {
+            addr: self.addr,
+            len: self.len,
+        }
     }
 
     /// The path ID.
@@ -333,40 +338,40 @@ impl V6Path {
 }
 
 impl V6Path {
-    /// Compares the prefix and path ID as packed words. The last three address octets
-    /// overlap `lo`, so one word covers them, the length and the path ID.
+    /// Compares the prefix and path ID as packed words. The first three address octets
+    /// overlap `head` and `hi`, so three words cover all 21 bytes.
     #[inline(always)]
     fn packed_eq(&self, other: &Self) -> bool {
-        let a = &self.prefix.addr;
-        let b = &other.prefix.addr;
+        let a = &self.addr;
+        let b = &other.addr;
         let hi = |x: &[u8; 16]| u64::from_ne_bytes(x[..8].try_into().unwrap());
         let lo = |x: &[u8; 16]| u64::from_ne_bytes(x[8..].try_into().unwrap());
-        let tail = |x: &[u8; 16], len: u8, id: &[u8; 4]| {
-            u64::from_ne_bytes([x[13], x[14], x[15], len, id[0], id[1], id[2], id[3]])
+        let head = |x: &[u8; 16], len: u8, id: &[u8; 4]| {
+            u64::from_ne_bytes([len, id[0], id[1], id[2], id[3], x[0], x[1], x[2]])
         };
         (hi(a) == hi(b))
             & (lo(a) == lo(b))
-            & (tail(a, self.prefix.len, &self.path_id) == tail(b, other.prefix.len, &other.path_id))
+            & (head(a, self.len, &self.path_id) == head(b, other.len, &other.path_id))
     }
 }
 
 impl Hash for V6Path {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
-        let payload = u64::from(self.path_id()) << 8 | u64::from(self.prefix.len);
+        let payload = u64::from(self.path_id()) << 8 | u64::from(self.len);
         let first = head(encode::V6_PATH, payload);
-        if self.prefix.len <= 64 {
-            encode::write_v6_short(state, first, &self.prefix.addr);
+        if self.len <= 64 {
+            encode::write_v6_short(state, first, &self.addr);
         } else {
             encode::keep_long_arm_separate();
-            encode::write_v6(state, first, &self.prefix.addr);
+            encode::write_v6(state, first, &self.addr);
         }
     }
 }
 
 impl fmt::Display for V6Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} path {}", self.prefix, self.path_id())
+        write!(f, "{} path {}", self.prefix(), self.path_id())
     }
 }
 
@@ -388,22 +393,27 @@ impl fmt::Display for V6Path {
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V4Path {
-    prefix: V4Prefix,
+    len: u8,
     path_id: [u8; 4],
+    addr: [u8; 4],
 }
 
 impl V4Path {
     /// Builds a route key. Any path ID is valid, zero included.
     pub const fn new(prefix: V4Prefix, path_id: u32) -> Self {
         Self {
-            prefix,
+            len: prefix.len,
             path_id: path_id.to_be_bytes(),
+            addr: prefix.addr,
         }
     }
 
     /// The prefix.
     pub const fn prefix(self) -> V4Prefix {
-        self.prefix
+        V4Prefix {
+            addr: self.addr,
+            len: self.len,
+        }
     }
 
     /// The path ID.
@@ -413,30 +423,29 @@ impl V4Path {
 }
 
 impl V4Path {
-    /// The nine bytes have no padding: eight in one word, and the last path ID octet.
+    /// The nine bytes have no padding: eight in one word, and the last address octet.
     #[inline(always)]
     fn packed_eq(&self, other: &Self) -> bool {
-        let a = &self.prefix.addr;
-        let b = &other.prefix.addr;
-        let head = |x: &[u8; 4], len: u8, id: &[u8; 4]| {
-            u64::from_ne_bytes([x[0], x[1], x[2], x[3], len, id[0], id[1], id[2]])
+        let head = |addr: &[u8; 4], len: u8, id: &[u8; 4]| {
+            u64::from_ne_bytes([len, id[0], id[1], id[2], id[3], addr[0], addr[1], addr[2]])
         };
-        (head(a, self.prefix.len, &self.path_id) == head(b, other.prefix.len, &other.path_id))
-            & (self.path_id[3] == other.path_id[3])
+        (head(&self.addr, self.len, &self.path_id) == head(&other.addr, other.len, &other.path_id))
+            & (self.addr[3] == other.addr[3])
     }
 }
 
 impl Hash for V4Path {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
-        state.write_u64(head(encode::V4_PATH, self.prefix.payload()));
+        let payload = u64::from(u32::from_be_bytes(self.addr)) << 8 | u64::from(self.len);
+        state.write_u64(head(encode::V4_PATH, payload));
         state.write_u32(self.path_id());
     }
 }
 
 impl fmt::Display for V4Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} path {}", self.prefix, self.path_id())
+        write!(f, "{} path {}", self.prefix(), self.path_id())
     }
 }
 

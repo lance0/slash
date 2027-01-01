@@ -82,7 +82,7 @@ impl V6Prefix {
 }
 
 #[repr(C)]
-pub struct V6Path { /* prefix: V6Prefix, path_id: [u8; 4] */ }
+pub struct V6Path { /* len: u8, path_id: [u8; 4], addr: [u8; 16] */ }
 impl V6Path {
     pub const fn new(prefix: V6Prefix, path_id: u32) -> Self;
     pub const fn prefix(self) -> V6Prefix;

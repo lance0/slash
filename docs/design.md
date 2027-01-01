@@ -36,6 +36,8 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 **Layout is written down.** Rust doesn't fix the layout of a plain struct or enum, so a size assertion alone catches a change without preventing it. `#[repr(C)]` on the structs and `#[repr(u8)]` on the enums fix it. In the sketch, neither changed any size, and `Option<Prefix>` stayed at 18 bytes. The enum values are 4 and 6 from the start, because changing them later would break anyone who stored the bytes.
 
+**Paths put length and path ID before the address.** `V6Path` and `V4Path` share those offsets, so inside `Path` both variants load the length and path ID before the enum-dependent address work. Mixed lookups hoist the query length and path ID out of the probe loop and check them before loading the address.
+
 **The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4. In a short IPv6 block the word is stored little-endian inside the 16-octet write: the first 8 octets stay the top of the address, and the low 64 bits, which are zero for a prefix of length 64 or less, hold the word. In a long IPv6 block the word is stored little-endian first, followed by all 16 address octets.
 
 **The IPv6 address is one 16-byte write, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets.
