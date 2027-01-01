@@ -433,7 +433,7 @@ macro_rules! either_family {
         }
 
         impl Hash for $name {
-            #[inline]
+            #[inline(always)]
             fn hash<H: Hasher>(&self, state: &mut H) {
                 match self {
                     Self::V4(key) => key.hash(state),

@@ -78,7 +78,7 @@ Neither says anything about spread or speed. Different writes can still get the 
 
 Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. Record the Rust version too, because the tuple and `ipnet` words come from the standard library. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
 
-**Group width changes the result.** hashbrown reads control bytes in groups: 16 at a time on x86-64 and 8 on aarch64. A lookup that finds its key in one group of 16 may need two groups of 8. The lab simulates both widths on any machine. It counts groups and not time, and lookups on aarch64 have not been timed.
+**Group width changes the result.** hashbrown reads control bytes in groups: 16 at a time on x86-64 and 8 on aarch64. A lookup that finds its key in one group of 16 may need two groups of 8. The lab simulates both widths on any machine. It counts groups and not time. Lookups on aarch64 have only been timed synthetically in a Linux VM, not under the full protocol on physical hardware.
 
 ### Structured sets, with limits
 
