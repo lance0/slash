@@ -62,8 +62,8 @@ fn short_block(first: u64, addr: Ipv6Addr) -> Write {
 /// Contract section 4, read backwards. Panics on any bit the table doesn't define.
 fn decode(writes: &[Write]) -> Decoded {
     let v4 = |body: u64| {
-        let addr = u32::try_from(body / 64).expect("bits above the address");
-        (Ipv4Addr::from(addr), (body % 64) as u8)
+        let addr = u32::try_from(body / 256).expect("bits above the address");
+        (Ipv4Addr::from(addr), (body % 256) as u8)
     };
     let len = |body: u64| u8::try_from(body).expect("bits above the length");
     if let [Bytes(block)] = writes {
@@ -120,7 +120,7 @@ fn contract_vectors() {
     );
 
     assert_eq!(writes(v4("0.0.0.0", 0)), [Word(0x0300000000000000)]);
-    assert_eq!(writes(v4("192.0.2.0", 24)), [Word(0x0300003000008018)]);
+    assert_eq!(writes(v4("192.0.2.0", 24)), [Word(0x030000c000020018)]);
     assert_eq!(writes(v6("::", 0)), [short(0x0400000000000000, "::")]);
     let docs = v6("2001:db8::", 32);
     assert_eq!(writes(docs), [short(0x0400000000000020, "2001:db8::")]);
@@ -130,7 +130,7 @@ fn contract_vectors() {
     );
 
     let v4_path = V4Path::new(v4("192.0.2.0", 24), 7);
-    assert_eq!(writes(v4_path), [Word(0x0500003000008018), U32(7)]);
+    assert_eq!(writes(v4_path), [Word(0x050000c000020018), U32(7)]);
     let v6_path = V6Path::new(docs, 7);
     assert_eq!(writes(v6_path), [short(0x0600000000000720, "2001:db8::")]);
     let v6_path = V6Path::new(docs, u32::MAX);

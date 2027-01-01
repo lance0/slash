@@ -35,7 +35,7 @@ const LONGEST_EXTRA_SLOTS: usize = 64;
 /// Sets that break the mean or p99 limit under Fx and are accepted: group width, name, prefix
 /// length, and the worst mean ratio and p99 difference allowed. Design section 4 gives the
 /// reason. A set that passes has to leave the list.
-const KNOWN: [(usize, &str, u8, f64, f64); 1] = [(8, "sequential IPv4 networks", 32, 1.42, 2.0)];
+const KNOWN: [(usize, &str, u8, f64, f64); 0] = [];
 
 /// One way to hash a key.
 struct Arm {

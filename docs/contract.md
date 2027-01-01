@@ -13,7 +13,7 @@ This page says what you can rely on in v0.1: the keys, the API, what each key fe
 1. **IPv6 and IPv4 as equals.** Every key, test and benchmark covers both.
 2. **Canonical.** A key that exists is valid, and one network has exactly one key. Bad lengths are errors and are never clamped.
 3. **Exact.** Different keys always feed a hasher different words. Section 4 defines those words, so tests can check them.
-4. **Fast-hasher ready.** Runs of neighboring IPv6 networks spread well under Fx on 64-bit machines, where plain `Ipv6Addr` keys can cluster. One other pattern still spreads worse than random in simulated aarch64 tables, and [design section 4](design.md#known-weak-patterns) lists it.
+4. **Fast-hasher ready.** Runs of neighboring IPv4 and IPv6 networks spread well under Fx on 64-bit machines, where plain `Ipv6Addr` keys can cluster.
 5. **Tight paths.** A route plus its Add-Path ID has no padding.
 6. **Drop-in and plain.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code, no feature flags.
 
@@ -129,9 +129,9 @@ Each key writes a first word with `Hasher::write_u64`, then at most one more wri
 |---|---|---|---|
 | 1 | `V4Addr` | `addr` | |
 | 2 | `V6Addr` | `0` | the address |
-| 3 | `V4Prefix` | `addr << 6 \| len` | |
+| 3 | `V4Prefix` | `addr << 8 \| len` | |
 | 4 | `V6Prefix` | `len` | the address; for `len <= 64`, one 16-octet block instead |
-| 5 | `V4Path` | `addr << 6 \| len` | `path_id`, with `write_u32` |
+| 5 | `V4Path` | `addr << 8 \| len` | `path_id`, with `write_u32` |
 | 6 | `V6Path` | `path_id << 8 \| len` | the address; for `len <= 64`, one 16-octet block instead |
 
 Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
@@ -151,11 +151,11 @@ Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 | `192.0.2.1` | `01000000c0000201` |
 | `2001:db8::1` | `0200000000000000`, `20010db8000000000000000000000001` |
 | `0.0.0.0/0` | `0300000000000000` |
-| `192.0.2.0/24` | `0300003000008018` |
+| `192.0.2.0/24` | `030000c000020018` |
 | `::/0` | `00000000000000000000000000000004` |
 | `2001:db8::/32` | `20010db8000000002000000000000004` |
 | `2001:db8::/65` | `0400000000000041`, `20010db8000000000000000000000000` |
-| `192.0.2.0/24` path 7 | `0500003000008018`, `00000007` |
+| `192.0.2.0/24` path 7 | `050000c000020018`, `00000007` |
 | `2001:db8::/32` path 7 | `20010db8000000002007000000000006` |
 | `2001:db8::/32` path 4294967295 | `20010db80000000020ffffffff000006` |
 

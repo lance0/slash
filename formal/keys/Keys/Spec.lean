@@ -68,7 +68,7 @@ def Key.tag : Key → Nat
 def Key.payload : Key → Nat
   | .addr .v4 a => a
   | .addr .v6 _ => 0
-  | .pfx .v4 p | .path .v4 p _ => p.addr * 64 + p.len
+  | .pfx .v4 p | .path .v4 p _ => p.addr * 256 + p.len
   | .pfx .v6 p => p.len
   | .path .v6 p id => id * 256 + p.len
 

@@ -269,9 +269,9 @@ impl V4Prefix {
 }
 
 impl V4Prefix {
-    /// The address and length, which take 38 bits.
+    /// The address and length, which take 40 bits.
     fn payload(self) -> u64 {
-        u64::from(u32::from_be_bytes(self.addr)) << 6 | u64::from(self.len)
+        u64::from(u32::from_be_bytes(self.addr)) << 8 | u64::from(self.len)
     }
 }
 

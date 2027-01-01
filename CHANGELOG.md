@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `V6Prefix` and `V6Path` with length 64 or less now write one 16-octet hash block instead of a first word plus the address. Hash words and map iteration order change for these keys.
+- `V4Prefix` and `V4Path` hash words shift the IPv4 address by 8 instead of 6. Hash words change for these keys, and the aarch64 sequential IPv4 `/32` weak pattern goes away.
 - `V4Path` now writes its path ID with `write_u32` instead of `write_u64`, so hashers that specialize 32-bit input do less work. The 64-bit Fx digest is unchanged.
 
 ## [0.1.0] - 2026-12-23
