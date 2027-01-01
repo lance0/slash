@@ -332,6 +332,24 @@ impl V6Path {
     }
 }
 
+impl V6Path {
+    /// Compares the prefix and path ID as packed words. The last three address octets
+    /// overlap `lo`, so one word covers them, the length and the path ID.
+    #[inline(always)]
+    fn packed_eq(&self, other: &Self) -> bool {
+        let a = &self.prefix.addr;
+        let b = &other.prefix.addr;
+        let hi = |x: &[u8; 16]| u64::from_ne_bytes(x[..8].try_into().unwrap());
+        let lo = |x: &[u8; 16]| u64::from_ne_bytes(x[8..].try_into().unwrap());
+        let tail = |x: &[u8; 16], len: u8, id: &[u8; 4]| {
+            u64::from_ne_bytes([x[13], x[14], x[15], len, id[0], id[1], id[2], id[3]])
+        };
+        (hi(a) == hi(b))
+            & (lo(a) == lo(b))
+            & (tail(a, self.prefix.len, &self.path_id) == tail(b, other.prefix.len, &other.path_id))
+    }
+}
+
 impl Hash for V6Path {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -394,6 +412,20 @@ impl V4Path {
     }
 }
 
+impl V4Path {
+    /// The nine bytes have no padding: eight in one word, and the last path ID octet.
+    #[inline(always)]
+    fn packed_eq(&self, other: &Self) -> bool {
+        let a = &self.prefix.addr;
+        let b = &other.prefix.addr;
+        let head = |x: &[u8; 4], len: u8, id: &[u8; 4]| {
+            u64::from_ne_bytes([x[0], x[1], x[2], x[3], len, id[0], id[1], id[2]])
+        };
+        (head(a, self.prefix.len, &self.path_id) == head(b, other.prefix.len, &other.path_id))
+            & (self.path_id[3] == other.path_id[3])
+    }
+}
+
 impl Hash for V4Path {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -409,11 +441,29 @@ impl fmt::Display for V4Path {
 }
 
 /// A key of either family. `Hash` is written by hand because a derived one would also
-/// hash the discriminant, and the key inside already writes its own tag.
+/// hash the discriminant, and the key inside already writes its own tag. `Path` also
+/// writes `PartialEq` by hand so that each arm compares packed words.
 macro_rules! either_family {
     ($(#[$doc:meta])* $name:ident, $v4:ident, $v6:ident) => {
+        either_family!(@base $(#[$doc])* $name, $v4, $v6, #[derive(PartialEq)]);
+    };
+    ($(#[$doc:meta])* $name:ident, $v4:ident, $v6:ident, packed_eq) => {
+        either_family!(@base $(#[$doc])* $name, $v4, $v6,);
+        impl PartialEq for $name {
+            #[inline]
+            fn eq(&self, other: &Self) -> bool {
+                match (self, other) {
+                    (Self::V4(a), Self::V4(b)) => a.packed_eq(b),
+                    (Self::V6(a), Self::V6(b)) => a.packed_eq(b),
+                    _ => false,
+                }
+            }
+        }
+    };
+    (@base $(#[$doc:meta])* $name:ident, $v4:ident, $v6:ident, $($extra:tt)*) => {
         $(#[$doc])*
-        #[derive(Clone, Copy, PartialEq, Eq)]
+        #[derive(Clone, Copy, Eq)]
+        $($extra)*
         #[repr(u8)]
         pub enum $name {
             /// IPv4.
@@ -511,7 +561,8 @@ either_family!(
     /// ```
     Path,
     V4Path,
-    V6Path
+    V6Path,
+    packed_eq
 );
 
 impl From<IpAddr> for Addr {
