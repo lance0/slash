@@ -47,7 +47,7 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none. Those runs used control groups of 16. Section 4 has the results for groups of 8.
 
-**A short prefix writes that block alone.** For a prefix of length 64 or less, the low 64 bits of the address are zero. `V6Prefix` and `V6Path` put the first word in that space (little-endian) and write the 16-octet block once, with no separate `write_u64`. Fx still folds the block as bytes, so sequential runs and path-ID runs keep their spread; the key spends one hasher write instead of two and one multiply instead of two. Longer prefixes and `V6Addr` keep the first word followed by the 16-byte address write.
+**A short prefix writes that block alone.** For a prefix of length 64 or less, the low 64 bits of the address are zero. `V6Prefix` and `V6Path` put the first word in that space (little-endian) and write the 16-octet block once, with no separate `write_u64`. Fx still folds the block as bytes, so sequential runs and path-ID runs keep their spread; the key spends one hasher write instead of two and two multiplies instead of three. Longer prefixes and `V6Addr` keep the first word followed by the 16-byte address write.
 
 It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x hashes bytes in another way, so nothing here is claimed for it. On 32-bit targets Fx multiplies and finishes differently, so nothing is claimed for them either. The keys still work in both.
 
@@ -128,9 +128,9 @@ The one IPv6 `/48` with many path IDs that v0.1 listed is now within the limits:
 These have no spread limit, because Fx will fail them. They keep the security section honest.
 
 - **Built to collide, full addresses.** Fx combines the last 8 octets with a public constant before it multiplies. When they cancel, the product is zero and the other half is lost. So every `V6Addr` whose lower half is `4473:7003:2e8a:1913` shares one digest, whatever its network is. **Test:** 4,096 of them share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
-- **Built to collide, short IPv6 keys.** A short `V6Prefix` or `V6Path` starts with the top 64 address bits. When those bits are `d308:a385:886a:3f24`, they cancel Fx's first constant, the product is zero, and the second half, including the path ID, is lost. **Test:** 4,096 short `V6Path` values under that `/64` share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
+- **Built to collide, short IPv6 keys.** A `/64` `V6Prefix` or `V6Path` starts with the full top 64 address bits. When those bits are `d308:a385:886a:3f24`, they cancel Fx's first constant, the product is zero, and the second half, including the path ID, is lost. **Test:** 4,096 short `V6Path` values under that `/64` share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
 
-Fx has no seed, so other collisions can be built too. This one is the easiest to write down.
+Fx has no seed, so other collisions can be built too. These are the easiest to write down.
 
 ## 5. Later: a mixer, if one earns it
 
