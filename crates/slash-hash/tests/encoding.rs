@@ -9,9 +9,10 @@ use slash_hash::{Addr, Path, Prefix, V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V
 #[derive(Debug, PartialEq)]
 enum Write {
     Word(u64),
+    U32(u32),
     Bytes([u8; 16]),
 }
-use Write::{Bytes, Word};
+use Write::{Bytes, U32, Word};
 
 /// Captures writes. Any that the contract doesn't name is a failure.
 #[derive(Default)]
@@ -20,6 +21,9 @@ struct Writes(Vec<Write>);
 impl Hasher for Writes {
     fn write_u64(&mut self, word: u64) {
         self.0.push(Word(word));
+    }
+    fn write_u32(&mut self, word: u32) {
+        self.0.push(U32(word));
     }
     fn write(&mut self, bytes: &[u8]) {
         self.0
@@ -86,7 +90,7 @@ fn decode(writes: &[Write]) -> Decoded {
         (2, &[Bytes(addr)]) if body == 0 => Decoded::V6Addr(addr.into()),
         (3, []) => Decoded::V4Prefix(v4(body).0, v4(body).1),
         (4, &[Bytes(addr)]) if len(body) > 64 => Decoded::V6Prefix(addr.into(), len(body)),
-        (5, &[Word(id)]) => Decoded::V4Path(v4(body).0, v4(body).1, u32::try_from(id).unwrap()),
+        (5, &[U32(id)]) => Decoded::V4Path(v4(body).0, v4(body).1, id),
         (6, &[Bytes(addr)]) if len(body % 256) > 64 => {
             let id = u32::try_from(body / 256).expect("bits above the path ID");
             Decoded::V6Path(addr.into(), len(body % 256), id)
@@ -126,7 +130,7 @@ fn contract_vectors() {
     );
 
     let v4_path = V4Path::new(v4("192.0.2.0", 24), 7);
-    assert_eq!(writes(v4_path), [Word(0x0500003000008018), Word(7)]);
+    assert_eq!(writes(v4_path), [Word(0x0500003000008018), U32(7)]);
     let v6_path = V6Path::new(docs, 7);
     assert_eq!(writes(v6_path), [short(0x0600000000000720, "2001:db8::")]);
     let v6_path = V6Path::new(docs, u32::MAX);
