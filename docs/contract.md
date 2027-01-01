@@ -13,7 +13,7 @@ This page says what you can rely on in v0.1: the keys, the API, what each key fe
 1. **IPv6 and IPv4 as equals.** Every key, test and benchmark covers both.
 2. **Canonical.** A key that exists is valid, and one network has exactly one key. Bad lengths are errors and are never clamped.
 3. **Exact.** Different keys always feed a hasher different words. Section 4 defines those words, so tests can check them.
-4. **Fast-hasher ready.** Runs of neighboring IPv6 networks spread well under Fx on 64-bit machines, where plain `Ipv6Addr` keys can cluster. Two other patterns spread worse than random in simulated aarch64 tables, and [design section 4](design.md#known-weak-patterns) lists them.
+4. **Fast-hasher ready.** Runs of neighboring IPv6 networks spread well under Fx on 64-bit machines, where plain `Ipv6Addr` keys can cluster. One other pattern still spreads worse than random in simulated aarch64 tables, and [design section 4](design.md#known-weak-patterns) lists it.
 5. **Tight paths.** A route plus its Add-Path ID has no padding.
 6. **Drop-in and plain.** Ordinary `Hash` and `Eq`, `no_std`, no dependencies, no unsafe code, no feature flags.
 
@@ -123,27 +123,28 @@ routes.insert(V6Path::new(V6Prefix::new(net, 48)?, 7).into(), id);
 
 ## 4. Hash encoding
 
-Each key writes a first word with `Hasher::write_u64`, then at most one more write. **The first word always carries the tag in its top 8 bits.** The tag names the type and fixes what follows.
+Each key writes a first word with `Hasher::write_u64`, then at most one more write. **The first word always carries the tag in its top 8 bits.** The tag names the type and fixes what follows. The exception is a `V6Prefix` or `V6Path` with length 64 or less: it writes one 16-octet block instead, described below.
 
 | Tag | Type | First word, below the tag | Then |
 |---|---|---|---|
 | 1 | `V4Addr` | `addr` | |
 | 2 | `V6Addr` | `0` | the address |
 | 3 | `V4Prefix` | `addr << 6 \| len` | |
-| 4 | `V6Prefix` | `len` | the address |
+| 4 | `V6Prefix` | `len` | the address; for `len <= 64`, one 16-octet block instead |
 | 5 | `V4Path` | `addr << 6 \| len` | `path_id`, with `write_u64` |
-| 6 | `V6Path` | `path_id << 8 \| len` | the address |
+| 6 | `V6Path` | `path_id << 8 \| len` | the address; for `len <= 64`, one 16-octet block instead |
 
 Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 
 - `addr` is the IPv4 address as a number, first octet highest.
 - "The address" is one `Hasher::write` of the 16 octets in network order. [Design section 2](design.md#2-decisions) says why it is not split into words.
+- A **short IPv6 block** (`V6Prefix` or `V6Path`, `len <= 64`) is one `Hasher::write` of 16 octets. Its first 8 octets are the top 64 bits of the address in network order; its last 8 octets are the first word (tag, length, path ID) in little-endian order. The low 64 bits of the address are zero for these lengths, so the word takes their place. The tag is still in the top 8 bits of that word.
 - The enums write exactly what the key inside them writes. Implement their `Hash` by hand, because a derived one adds a discriminant. The enum's 4 or 6 is never hashed.
 - The tag is written in single-family tables too. Without it, the address `0.0.0.24` and the prefix `0.0.0.0/24` would be the same word.
 
 ### Test vectors
 
-`u64` words are 16 hex digits. IPv6 addresses are shown as one 16-byte write.
+`u64` words are 16 hex digits. IPv6 addresses and short IPv6 blocks are shown as one 16-byte write, in octet order.
 
 | Key | Writes |
 |---|---|
@@ -151,11 +152,12 @@ Tag 0 is never used. Tags 7 and up are for the [roadmap](../ROADMAP.md).
 | `2001:db8::1` | `0200000000000000`, `20010db8000000000000000000000001` |
 | `0.0.0.0/0` | `0300000000000000` |
 | `192.0.2.0/24` | `0300003000008018` |
-| `::/0` | `0400000000000000`, `00000000000000000000000000000000` |
-| `2001:db8::/32` | `0400000000000020`, `20010db8000000000000000000000000` |
+| `::/0` | `00000000000000000000000000000004` |
+| `2001:db8::/32` | `20010db8000000002000000000000004` |
+| `2001:db8::/65` | `0400000000000041`, `20010db8000000000000000000000000` |
 | `192.0.2.0/24` path 7 | `0500003000008018`, `0000000000000007` |
-| `2001:db8::/32` path 7 | `0600000000000720`, `20010db8000000000000000000000000` |
-| `2001:db8::/32` path 4294967295 | `060000ffffffff20`, `20010db8000000000000000000000000` |
+| `2001:db8::/32` path 7 | `20010db8000000002007000000000006` |
+| `2001:db8::/32` path 4294967295 | `20010db80000000020ffffffff000006` |
 
 The writes are the same on every platform. The digest depends on the hasher. Neither is a storage or wire format, and both may change before 1.0.
 

@@ -194,7 +194,11 @@ impl Hash for V6Prefix {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         let first = head(encode::V6_PREFIX, u64::from(self.len));
-        encode::write_v6(state, first, &self.addr);
+        if self.len <= 64 {
+            encode::write_v6_short(state, first, &self.addr);
+        } else {
+            encode::write_v6(state, first, &self.addr);
+        }
     }
 }
 
@@ -331,7 +335,12 @@ impl Hash for V6Path {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         let payload = u64::from(self.path_id()) << 8 | u64::from(self.prefix.len);
-        encode::write_v6(state, head(encode::V6_PATH, payload), &self.prefix.addr);
+        let first = head(encode::V6_PATH, payload);
+        if self.prefix.len <= 64 {
+            encode::write_v6_short(state, first, &self.prefix.addr);
+        } else {
+            encode::write_v6(state, first, &self.prefix.addr);
+        }
     }
 }
 

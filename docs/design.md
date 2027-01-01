@@ -36,7 +36,7 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 **Layout is written down.** Rust doesn't fix the layout of a plain struct or enum, so a size assertion alone catches a change without preventing it. `#[repr(C)]` on the structs and `#[repr(u8)]` on the enums fix it. In the sketch, neither changed any size, and `Option<Prefix>` stayed at 18 bytes. The enum values are 4 and 6 from the start, because changing them later would break anyone who stored the bytes.
 
-**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4.
+**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4. In a short IPv6 block the word is stored little-endian inside the 16-octet write: the first 8 octets stay the top of the address, and the low 64 bits, which are zero for a prefix of length 64 or less, hold the word.
 
 **The IPv6 address is one 16-byte write, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets.
 
@@ -46,6 +46,8 @@ Random digests would start in about 3,223 slots. With the standard library's def
 4. Fx treats bytes differently. For 16 of them it multiplies the two halves, each mixed with a constant, and folds the 128-bit product. Every input bit can then reach the tag and the slot.
 
 The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none. Those runs used control groups of 16. Section 4 has the results for groups of 8.
+
+**A short prefix writes that block alone.** For a prefix of length 64 or less, the low 64 bits of the address are zero. `V6Prefix` and `V6Path` put the first word in that space (little-endian) and write the 16-octet block once, with no separate `write_u64`. Fx still folds the block as bytes, so sequential runs and path-ID runs keep their spread; the key spends one hasher write instead of two and one multiply instead of three. Longer prefixes and `V6Addr` keep the first word followed by the 16-byte address write.
 
 It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x hashes bytes in another way, so nothing here is claimed for it. On 32-bit targets Fx multiplies and finishes differently, so nothing is claimed for them either. The keys still work in both.
 
@@ -107,16 +109,17 @@ Run the same sets with the standard library's `DefaultHasher`. **It must pass to
 
 ### Known weak patterns
 
-Two sets break a limit under Fx (rustc-hash 2.1.4) with groups of 8, from all 12 starting addresses. These are the worst results:
+One set breaks a limit under Fx (rustc-hash 2.1.4) with groups of 8, from all 12 starting addresses. This is the worst result:
 
 | Set | Mean probe groups, limit 1.10× | 99th percentile, limit + 1 |
 |---|---|---|
 | Sequential IPv4 `/32` networks | 1.413× random | random + 2 groups |
-| One IPv6 `/48` with many path IDs | 1.605× random | random + 2 groups |
 
-Both stay within the other limits, and within every limit with groups of 16. The tuple and `ipnet` keys pass both sets at either width.
+It stays within the other limits, and within every limit with groups of 16. The tuple and `ipnet` keys pass it at either width.
 
-**Why v0.1 keeps them.** Writing whole keys as bytes removes both patterns, but it costs more on ordinary tables. In a run on x86-64 with rustc-hash 2.1.4, taking medians of three builds, IPv4 hits on a public table went from 5 to 8% slower than `ipnet` to 17 to 27% slower.
+The one IPv6 `/48` with many path IDs that v0.1 listed is now within the limits: the short IPv6 block changed its mean from 1.605× random to 1.004× at groups of 8, and the lab no longer marks it as known.
+
+**Why v0.1 keeps it.** Writing whole keys as bytes removes the IPv4 pattern, but it costs more on ordinary tables. In a run on x86-64 with rustc-hash 2.1.4, taking medians of three builds, IPv4 hits on a public table went from 5 to 8% slower than `ipnet` to 17 to 27% slower.
 
 **The rule for a failure.** A known pattern needs an entry here with its cost, and the owner's agreement. The lab lists the same patterns, and fails if a listed one starts to pass or gets worse than its entry, so the list stays current. For any other failure, fix the encoding.
 

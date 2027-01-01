@@ -136,8 +136,8 @@ Measured on x86-64 (Zen 4) with `rustc-hash` 2.1.4, in `hashbrown` tables unless
 otherwise. The
 [design](https://github.com/lance0/slash/blob/main/docs/design.md#result-for-v01) has the
 rules and the full report. Lookups on aarch64 haven't been timed, and
-[two key patterns](https://github.com/lance0/slash/blob/main/docs/design.md#known-weak-patterns)
-spread worse there in simulation.
+[one key pattern](https://github.com/lance0/slash/blob/main/docs/design.md#known-weak-patterns)
+spreads worse there in simulation.
 
 ## Documentation
 
