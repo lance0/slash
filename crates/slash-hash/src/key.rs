@@ -161,7 +161,7 @@ impl V6Prefix {
         if len > 128 {
             return Err(PrefixError::LengthOutOfRange { len, max: 128 });
         }
-        let mask = u128::MAX.unbounded_shl(128 - len as u32);
+        let mask = !u128::MAX.unbounded_shr(len as u32);
         let addr = (addr.to_bits() & mask).to_be_bytes();
         Ok(Self { addr, len })
     }
@@ -173,10 +173,18 @@ impl V6Prefix {
     /// [`PrefixError::LengthOutOfRange`] if `len` is over 128, otherwise
     /// [`PrefixError::HostBitsSet`] if `addr` has bits set past `len`.
     pub const fn strict(addr: Ipv6Addr, len: u8) -> Result<Self, PrefixError> {
-        match Self::new(addr, len) {
-            Ok(key) if key.addr().to_bits() != addr.to_bits() => Err(PrefixError::HostBitsSet),
-            result => result,
+        if len > 128 {
+            return Err(PrefixError::LengthOutOfRange { len, max: 128 });
         }
+        let bits = addr.to_bits();
+        let masked = bits & !u128::MAX.unbounded_shr(len as u32);
+        if masked != bits {
+            return Err(PrefixError::HostBitsSet);
+        }
+        Ok(Self {
+            addr: masked.to_be_bytes(),
+            len,
+        })
     }
 
     /// The network address.
@@ -234,7 +242,7 @@ impl V4Prefix {
         if len > 32 {
             return Err(PrefixError::LengthOutOfRange { len, max: 32 });
         }
-        let mask = u32::MAX.unbounded_shl(32 - len as u32);
+        let mask = !u32::MAX.unbounded_shr(len as u32);
         let addr = (addr.to_bits() & mask).to_be_bytes();
         Ok(Self { addr, len })
     }
@@ -246,10 +254,18 @@ impl V4Prefix {
     /// [`PrefixError::LengthOutOfRange`] if `len` is over 32, otherwise
     /// [`PrefixError::HostBitsSet`] if `addr` has bits set past `len`.
     pub const fn strict(addr: Ipv4Addr, len: u8) -> Result<Self, PrefixError> {
-        match Self::new(addr, len) {
-            Ok(key) if key.addr().to_bits() != addr.to_bits() => Err(PrefixError::HostBitsSet),
-            result => result,
+        if len > 32 {
+            return Err(PrefixError::LengthOutOfRange { len, max: 32 });
         }
+        let bits = addr.to_bits();
+        let masked = bits & !u32::MAX.unbounded_shr(len as u32);
+        if masked != bits {
+            return Err(PrefixError::HostBitsSet);
+        }
+        Ok(Self {
+            addr: masked.to_be_bytes(),
+            len,
+        })
     }
 
     /// The network address.
