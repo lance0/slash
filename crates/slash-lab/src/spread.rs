@@ -35,10 +35,7 @@ const LONGEST_EXTRA_SLOTS: usize = 64;
 /// Sets that break the mean or p99 limit under Fx and are accepted: group width, name, prefix
 /// length, and the worst mean ratio and p99 difference allowed. Design section 4 gives the
 /// reason. A set that passes has to leave the list.
-const KNOWN: [(usize, &str, u8, f64, f64); 2] = [
-    (8, "sequential IPv4 networks", 32, 1.42, 2.0),
-    (8, "one IPv6 prefix, many paths", 48, 1.61, 2.0),
-];
+const KNOWN: [(usize, &str, u8, f64, f64); 1] = [(8, "sequential IPv4 networks", 32, 1.42, 2.0)];
 
 /// One way to hash a key.
 struct Arm {
@@ -108,17 +105,29 @@ pub fn run(public: Option<&Public>) -> bool {
     println!("KNOWN: breaks a limit and is listed in the design. STALE: listed, but passes.");
     println!("inf: a probe passed {MAX_GROUPS} groups. -: too few keys to average.");
 
-    let hostile: Vec<Key> = routes::hostile().map(|key| Key::Addr(key.into())).collect();
-    let digests = |arm: &Arm| {
-        let digests: Vec<u64> = hostile.iter().map(|&key| (arm.digest)(key)).collect();
+    let hostile_addresses: Vec<Key> = routes::hostile_addresses()
+        .map(|key| Key::Addr(key.into()))
+        .collect();
+    let hostile_paths: Vec<Key> = routes::hostile_paths()
+        .map(|key| Key::Path(key.into()))
+        .collect();
+    let digests = |keys: &[Key], arm: &Arm| {
+        let digests: Vec<u64> = keys.iter().map(|&key| (arm.digest)(key)).collect();
         distinct(&digests)
     };
     let [fx, std, ..] = &ARMS;
+    println!("\nHostile sets, no limit:");
     println!(
-        "\nHostile set, no limit: {} addresses have {} digest under Fx and {} under std.",
-        hostile.len(),
-        digests(fx),
-        digests(std)
+        "  {} addresses have {} digest under Fx and {} under std.",
+        hostile_addresses.len(),
+        digests(&hostile_addresses, fx),
+        digests(&hostile_addresses, std)
+    );
+    println!(
+        "  {} short IPv6 paths have {} digest under Fx and {} under std.",
+        hostile_paths.len(),
+        digests(&hostile_paths, fx),
+        digests(&hostile_paths, std)
     );
 
     let mut sets = routes::structured();

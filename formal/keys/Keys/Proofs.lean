@@ -62,10 +62,95 @@ theorem head_inj {t u p q : Nat} (hp : p < 2 ^ 56) (hq : q < 2 ^ 56) (h : head t
   simp only [head, Write.u64.injEq] at h
   omega
 
-/-- The writes of one key never start the writes of another. -/
-theorem prefix_free (m : Mix) {j k : Key} (hj : j.Valid) (hk : k.Valid)
-    (h : j.writes m <+: k.writes m) : j = k := by
-  simp only [Key.writes, List.cons_prefix_cons] at h
+theorem tag_lt {k : Key} : k.tag < 2 ^ 8 := by
+  rcases k with ⟨_ | _, _⟩ | ⟨_ | _, _⟩ | ⟨_ | _, _, _⟩ <;> simp [Key.tag]
+
+theorem low_zero {p : Prefix} (hv : p.Valid .v6) (hl : p.len ≤ 64) :
+    p.addr / 2 ^ 64 * 2 ^ 64 = p.addr := by
+  simp only [Prefix.Valid, Family.width] at hv
+  rcases hv with ⟨hlt, hle, hn⟩
+  simp only [network] at hn
+  have h64 : 2 ^ (128 - p.len) = 2 ^ 64 * 2 ^ (128 - p.len - 64) := by
+    rw [← Nat.pow_add]
+    congr 1
+    omega
+  rw [h64] at hn
+  let c := 2 ^ (128 - p.len - 64)
+  let q := p.addr / (2 ^ 64 * c)
+  have hdvd : 2 ^ 64 ∣ p.addr := by
+    refine ⟨q * c, ?_⟩
+    calc
+      p.addr = q * (2 ^ 64 * c) := hn.symm
+      _ = 2 ^ 64 * (q * c) := by ac_rfl
+  exact Nat.div_mul_cancel hdvd
+
+theorem shortBlock_inj {t u p q a b : Nat}
+    (hp : p < 2 ^ 56) (hq : q < 2 ^ 56)
+    (h : shortBlock t p a = shortBlock u q b) :
+    t = u ∧ p = q ∧ a / 2 ^ 64 = b / 2 ^ 64 := by
+  simp only [shortBlock, Write.short.injEq] at h
+  have hh : head t p = head u q := by
+    simp only [head, Write.u64.injEq]
+    exact h.2
+  obtain ⟨ht, hp'⟩ := head_inj hp hq hh
+  exact ⟨ht, hp', h.1⟩
+
+theorem writesWith_long {m : Mix} {tag : Nat} {k : Key} (h : k.isShort = false) :
+    k.writesWith m tag = head tag k.payload :: k.rest m := by
+  rcases k with ⟨_ | _, _⟩ | ⟨_ | _, p⟩ | ⟨_ | _, p, id⟩
+  · simp [Key.writesWith]
+  · simp [Key.writesWith]
+  · simp [Key.writesWith, Key.rest]
+  · simp [Key.isShort] at h
+    simp [Key.writesWith, Key.payload, Key.rest, show ¬ p.len ≤ 64 by omega]
+  · simp [Key.writesWith, Key.rest]
+  · simp [Key.isShort] at h
+    simp [Key.writesWith, Key.payload, Key.rest, show ¬ p.len ≤ 64 by omega]
+
+theorem writesWith_short_length {m : Mix} {tag : Nat} {k : Key} (h : k.isShort = true) :
+    (k.writesWith m tag).length = 1 := by
+  rcases k with ⟨_ | _, _⟩ | ⟨_ | _, p⟩ | ⟨_ | _, p, id⟩ <;>
+    simp [Key.isShort] at h
+  all_goals simp [Key.writesWith, h]
+
+theorem short_writes_equal {m : Mix} {j k : Key} (hj : j.Valid) (hk : k.Valid)
+    (hjs : j.isShort = true) (hks : k.isShort = true)
+    (h : j.writesWith m j.tag = k.writesWith m k.tag) : j = k := by
+  rcases j with ⟨_ | _, _⟩ | ⟨_ | _, p⟩ | ⟨_ | _, p, id⟩ <;>
+    rcases k with ⟨_ | _, _⟩ | ⟨_ | _, q⟩ | ⟨_ | _, q, id'⟩ <;>
+    simp [Key.isShort, decide_eq_true_eq] at hjs hks
+  all_goals simp_all [Key.writesWith]
+  · -- pfx / pfx
+    obtain ⟨_, hpay, hhi⟩ := shortBlock_inj (payload_lt hj) (payload_lt hk) h
+    simp only [Key.payload] at hpay
+    have hp := low_zero hj hjs
+    have hq := low_zero hk hks
+    have ha : p.addr = q.addr := by omega
+    have hlen : p.len = q.len := hpay
+    cases p; cases q; simp_all
+  · -- pfx / path
+    obtain ⟨htag, _, _⟩ := shortBlock_inj (payload_lt hj) (payload_lt hk) h
+    simp [Key.tag] at htag
+  · -- path / pfx
+    obtain ⟨htag, _, _⟩ := shortBlock_inj (payload_lt hj) (payload_lt hk) h
+    simp [Key.tag] at htag
+  · -- path / path
+    obtain ⟨_, hpay, hhi⟩ := shortBlock_inj (payload_lt hj) (payload_lt hk) h
+    simp only [Key.payload] at hpay
+    have hlen : p.len ≤ 64 := hjs
+    have hlen' : q.len ≤ 64 := hks
+    have hid : id < 2 ^ 32 := hj.2
+    have hid' : id' < 2 ^ 32 := hk.2
+    have hpay' : id = id' ∧ p.len = q.len := by omega
+    have hp := low_zero hj.1 hlen
+    have hq := low_zero hk.1 hlen'
+    have ha : p.addr = q.addr := by omega
+    cases p; cases q; simp_all
+
+theorem long_prefix_free (m : Mix) {j k : Key} (hj : j.Valid) (hk : k.Valid)
+    (hjs : j.isShort = false) (hks : k.isShort = false)
+    (h : j.writesWith m j.tag <+: k.writesWith m k.tag) : j = k := by
+  rw [writesWith_long hjs, writesWith_long hks, List.cons_prefix_cons] at h
   obtain ⟨hh, ht⟩ := h
   obtain ⟨tag, payload⟩ := head_inj (payload_lt hj) (payload_lt hk) hh
   have rest : j.rest m = k.rest m := by
@@ -85,6 +170,37 @@ theorem prefix_free (m : Mix) {j k : Key} (hj : j.Valid) (hk : k.Valid)
   all_goals simp
   all_goals omega
 
+/-- The writes of one key never start the writes of another. -/
+theorem prefix_free (m : Mix) {j k : Key} (hj : j.Valid) (hk : k.Valid)
+    (h : j.writes m <+: k.writes m) : j = k := by
+  simp only [Key.writes] at h
+  cases hjs : j.isShort with
+  | false =>
+    cases hks : k.isShort with
+    | false => exact long_prefix_free m hj hk hjs hks h
+    | true =>
+      rw [writesWith_long hjs] at h
+      rcases k with ⟨_ | _, _⟩ | ⟨_ | _, q⟩ | ⟨_ | _, q, id'⟩ <;>
+        simp [Key.isShort] at hks
+      all_goals
+        simp [Key.writesWith, hks, List.cons_prefix_cons] at h
+        simp [head, shortBlock] at h
+  | true =>
+    cases hks : k.isShort with
+    | false =>
+      rw [writesWith_long hks] at h
+      rcases j with ⟨_ | _, _⟩ | ⟨_ | _, p⟩ | ⟨_ | _, p, id⟩ <;>
+        simp [Key.isShort] at hjs
+      all_goals
+        simp [Key.writesWith, hjs, List.cons_prefix_cons] at h
+        simp [head, shortBlock] at h
+    | true =>
+      have hjlen := writesWith_short_length (m := m) (tag := j.tag) hjs
+      have hklen := writesWith_short_length (m := m) (tag := k.tag) hks
+      have heq : j.writesWith m j.tag = k.writesWith m k.tag :=
+        h.eq_of_length (by omega)
+      exact short_writes_equal hj hk hjs hks heq
+
 /-- Equal writes mean equal keys, across all six kinds. -/
 theorem writes_injective (m : Mix) {j k : Key} (hj : j.Valid) (hk : k.Valid)
     (h : j.writes m = k.writes m) : j = k :=
@@ -99,18 +215,37 @@ theorem later_key_never_clashes (m : Mix) {k : Key} (hk : k.Valid) {tag payload 
     ¬ head tag payload :: rest <+: k.writes m ∧ ¬ k.writes m <+: head tag payload :: rest := by
   have old : k.tag ≤ 6 := by
     rcases k with ⟨_ | _, _⟩ | ⟨_ | _, _⟩ | ⟨_ | _, _, _⟩ <;> simp [Key.tag]
-  constructor <;> intro h <;> simp only [Key.writes, List.cons_prefix_cons] at h
-  · have := (head_inj fits (payload_lt hk) h.1).1
-    omega
-  · have := (head_inj (payload_lt hk) fits h.1).1
-    omega
+  simp only [Key.writes]
+  constructor <;> intro h
+  · cases hks : k.isShort with
+    | false =>
+      rw [writesWith_long hks, List.cons_prefix_cons] at h
+      have := (head_inj fits (payload_lt hk) h.1).1
+      omega
+    | true =>
+      rcases k with ⟨_ | _, _⟩ | ⟨_ | _, q⟩ | ⟨_ | _, q, id'⟩ <;>
+        simp [Key.isShort] at hks
+      all_goals
+        simp [Key.writesWith, hks, List.cons_prefix_cons] at h
+        simp [head, shortBlock] at h
+  · cases hks : k.isShort with
+    | false =>
+      rw [writesWith_long hks, List.cons_prefix_cons] at h
+      have := (head_inj (payload_lt hk) fits h.1).1
+      omega
+    | true =>
+      rcases k with ⟨_ | _, _⟩ | ⟨_ | _, q⟩ | ⟨_ | _, q, id'⟩ <;>
+        simp [Key.isShort] at hks
+      all_goals
+        simp [Key.writesWith, hks, List.cons_prefix_cons] at h
+        simp [head, shortBlock] at h
 
 /-! ## Why the tag is there -/
 
-/-- Without tags the address `::` and the prefix `::/0` would feed a hasher the same words. -/
+/-- Without tags the address `0.0.0.0` and the prefix `0.0.0.0/0` would feed a hasher the same words. -/
 theorem untagged_would_clash :
-    (Key.addr .v6 0).payload = (Key.pfx .v6 ⟨0, 0⟩).payload ∧
-      ∀ m, (Key.addr .v6 0).rest m = (Key.pfx .v6 ⟨0, 0⟩).rest m :=
+    (Key.addr .v4 0).payload = (Key.pfx .v4 ⟨0, 0⟩).payload ∧
+      ∀ m, (Key.addr .v4 0).rest m = (Key.pfx .v4 ⟨0, 0⟩).rest m :=
   ⟨rfl, fun _ => rfl⟩
 
 end Keys

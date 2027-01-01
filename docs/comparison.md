@@ -42,8 +42,8 @@ host bits or clear them.
 - **slash is often slower with Fx.** On x86-64 with `rustc-hash` 2.1.4, it lost to `ipnet`
   on scattered IPv6 networks, on scattered IPv4 misses, on paths of both families in one
   table, and in most tables of 4,096 keys. On public tables it won some lookups and lost
-  others. Two patterns also spread worse than `ipnet` in simulated aarch64
-  tables. The design lists these [known weak patterns](design.md#known-weak-patterns).
+  others. One pattern also spreads worse than `ipnet` in simulated aarch64
+  tables. The design lists this [known weak pattern](design.md#known-weak-patterns).
 - **With the standard hasher, plain prefixes are about as fast as `ipnet`'s.** Paths of both
   families in one table are faster than `(IpNet, u32)`. In a rough separate check, a table
   of one family gained only 3 to 15%. A faster hasher removes the difference.

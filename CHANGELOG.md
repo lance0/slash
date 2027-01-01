@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `V6Prefix` and `V6Path` with length 64 or less now write one 16-octet hash block instead of a first word plus the address. Hash words and map iteration order change for these keys.
+
 ## [0.1.0] - 2026-12-23
 
 The first release: checked, canonical IPv6 and IPv4 keys for hash maps.

@@ -24,3 +24,15 @@ pub(crate) fn write_v6<H: Hasher>(state: &mut H, first: u64, addr: &[u8; 16]) {
     state.write_u64(first);
     state.write(addr);
 }
+
+/// IPv6 prefix with length 64 or less: the low 64 bits of the address are zero, so the first
+/// word (tag, length, path ID) takes their place. One 16-octet write replaces the word and
+/// address writes, and Fx still folds the block as bytes. The first 8 octets are the top
+/// 64 bits of the address, the last 8 the first word in little-endian order.
+#[inline]
+pub(crate) fn write_v6_short<H: Hasher>(state: &mut H, first: u64, addr: &[u8; 16]) {
+    let mut block = [0u8; 16];
+    block[..8].copy_from_slice(&addr[..8]);
+    block[8..].copy_from_slice(&first.to_le_bytes());
+    state.write(&block);
+}

@@ -10,6 +10,8 @@ inductive Write where
   | u64 (value : Nat)
   /-- Sixteen bytes, as the big-endian number they spell. -/
   | bytes (value : Nat)
+  /-- A short IPv6 block: the top 64 address bits, then a word little-endian. -/
+  | short (addr first : Nat)
   deriving DecidableEq, Repr
 
 inductive Family where
@@ -85,8 +87,29 @@ def Key.rest (m : Mix) : Key → List Write
 
 def head (tag payload : Nat) : Write := .u64 (tag * 2 ^ 56 + payload)
 
+/-- A short IPv6 prefix or path: the top 64 address bits, then the first word. -/
+def shortBlock (tag payload addr : Nat) : Write :=
+  .short (addr / 2 ^ 64) (tag * 2 ^ 56 + payload)
+
+/-- Whether a key writes one short IPv6 block. -/
+def Key.isShort : Key → Bool
+  | .pfx .v6 p => p.len ≤ 64
+  | .path .v6 p _ => p.len ≤ 64
+  | _ => false
+
+/-- The writes of a key, with the tag exposed for the broken-family replay. -/
+def Key.writesWith (m : Mix) (tag : Nat) : Key → List Write
+  | .pfx .v6 p =>
+      if p.len ≤ 64 then [shortBlock tag p.len p.addr]
+      else head tag p.len :: m.writes p.addr
+  | .path .v6 p id =>
+      let payload := id * 256 + p.len
+      if p.len ≤ 64 then [shortBlock tag payload p.addr]
+      else head tag payload :: m.writes p.addr
+  | k => head tag k.payload :: k.rest m
+
 def Key.writes (m : Mix) (k : Key) : List Write :=
-  head k.tag k.payload :: k.rest m
+  k.writesWith m k.tag
 
 /-- The address as one 16-byte write. -/
 def Mix.whole : Mix where

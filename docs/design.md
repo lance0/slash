@@ -36,7 +36,7 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 **Layout is written down.** Rust doesn't fix the layout of a plain struct or enum, so a size assertion alone catches a change without preventing it. `#[repr(C)]` on the structs and `#[repr(u8)]` on the enums fix it. In the sketch, neither changed any size, and `Option<Prefix>` stayed at 18 bytes. The enum values are 4 and 6 from the start, because changing them later would break anyone who stored the bytes.
 
-**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4.
+**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4. In a short IPv6 block the word is stored little-endian inside the 16-octet write: the first 8 octets stay the top of the address, and the low 64 bits, which are zero for a prefix of length 64 or less, hold the word.
 
 **The IPv6 address is one 16-byte write, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets.
 
@@ -46,6 +46,8 @@ Random digests would start in about 3,223 slots. With the standard library's def
 4. Fx treats bytes differently. For 16 of them it multiplies the two halves, each mixed with a constant, and folds the 128-bit product. Every input bit can then reach the tag and the slot.
 
 The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none. Those runs used control groups of 16. Section 4 has the results for groups of 8.
+
+**A short prefix writes that block alone.** For a prefix of length 64 or less, the low 64 bits of the address are zero. `V6Prefix` and `V6Path` put the first word in that space (little-endian) and write the 16-octet block once, with no separate `write_u64`. Fx still folds the block as bytes, so sequential runs and path-ID runs keep their spread; the key spends one hasher write instead of two and two multiplies instead of three. Longer prefixes and `V6Addr` keep the first word followed by the 16-byte address write.
 
 It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x hashes bytes in another way, so nothing here is claimed for it. On 32-bit targets Fx multiplies and finishes differently, so nothing is claimed for them either. The keys still work in both.
 
@@ -76,7 +78,7 @@ Neither says anything about spread or speed. Different writes can still get the 
 
 Run these on x86-64 and aarch64 only, behind `cfg(target_pointer_width = "64")`. Pin the exact `rustc-hash` version, and rerun when it changes. Record the Rust version too, because the tuple and `ipnet` words come from the standard library. A hashbrown-style table starts its probe at the low digest bits and tags each slot with the top 7, so check both.
 
-**Group width changes the result.** hashbrown reads control bytes in groups: 16 at a time on x86-64 and 8 on aarch64. A lookup that finds its key in one group of 16 may need two groups of 8. The lab simulates both widths on any machine. It counts groups and not time, and lookups on aarch64 have not been timed.
+**Group width changes the result.** hashbrown reads control bytes in groups: 16 at a time on x86-64 and 8 on aarch64. A lookup that finds its key in one group of 16 may need two groups of 8. The lab simulates both widths on any machine. It counts groups and not time. Lookups on aarch64 have only been timed synthetically in a Linux VM, not under the full protocol on physical hardware.
 
 ### Structured sets, with limits
 
@@ -107,16 +109,17 @@ Run the same sets with the standard library's `DefaultHasher`. **It must pass to
 
 ### Known weak patterns
 
-Two sets break a limit under Fx (rustc-hash 2.1.4) with groups of 8, from all 12 starting addresses. These are the worst results:
+One set breaks a limit under Fx (rustc-hash 2.1.4) with groups of 8, from all 12 starting addresses. This is the worst result:
 
 | Set | Mean probe groups, limit 1.10× | 99th percentile, limit + 1 |
 |---|---|---|
 | Sequential IPv4 `/32` networks | 1.413× random | random + 2 groups |
-| One IPv6 `/48` with many path IDs | 1.605× random | random + 2 groups |
 
-Both stay within the other limits, and within every limit with groups of 16. The tuple and `ipnet` keys pass both sets at either width.
+It stays within the other limits, and within every limit with groups of 16. The tuple and `ipnet` keys pass it at either width.
 
-**Why v0.1 keeps them.** Writing whole keys as bytes removes both patterns, but it costs more on ordinary tables. In a run on x86-64 with rustc-hash 2.1.4, taking medians of three builds, IPv4 hits on a public table went from 5 to 8% slower than `ipnet` to 17 to 27% slower.
+The one IPv6 `/48` with many path IDs that v0.1 listed is now within the limits: the short IPv6 block changed its mean from 1.605× random to 1.004× at groups of 8, and the lab no longer marks it as known.
+
+**Why v0.1 keeps it.** Writing whole keys as bytes removes the IPv4 pattern, but it costs more on ordinary tables. In a run on x86-64 with rustc-hash 2.1.4, taking medians of three builds, IPv4 hits on a public table went from 5 to 8% slower than `ipnet` to 17 to 27% slower.
 
 **The rule for a failure.** A known pattern needs an entry here with its cost, and the owner's agreement. The lab lists the same patterns, and fails if a listed one starts to pass or gets worse than its entry, so the list stays current. For any other failure, fix the encoding.
 
@@ -124,9 +127,10 @@ Both stay within the other limits, and within every limit with groups of 16. The
 
 These have no spread limit, because Fx will fail them. They keep the security section honest.
 
-- **Built to collide.** Fx combines the last 8 octets with a public constant before it multiplies. When they cancel, the product is zero and the other half is lost. So every `V6Addr` whose lower half is `4473:7003:2e8a:1913` shares one digest, whatever its network is. Only a full address can hit this, because the last bit is set. **Test:** 4,096 of them share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
+- **Built to collide, full addresses.** Fx combines the last 8 octets with a public constant before it multiplies. When they cancel, the product is zero and the other half is lost. So every `V6Addr` whose lower half is `4473:7003:2e8a:1913` shares one digest, whatever its network is. **Test:** 4,096 of them share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
+- **Built to collide, short IPv6 keys.** A `/64` `V6Prefix` or `V6Path` starts with the full top 64 address bits. When those bits are `d308:a385:886a:3f24`, they cancel Fx's first constant, the product is zero, and the second half, including the path ID, is lost. **Test:** 4,096 short `V6Path` values under that `/64` share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
 
-Fx has no seed, so other collisions can be built too. This one is the easiest to write down.
+Fx has no seed, so other collisions can be built too. These are the easiest to write down.
 
 ## 5. Later: a mixer, if one earns it
 

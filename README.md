@@ -135,9 +135,10 @@ faster in a few.
 Measured on x86-64 (Zen 4) with `rustc-hash` 2.1.4, in `hashbrown` tables unless the row says
 otherwise. The
 [design](https://github.com/lance0/slash/blob/main/docs/design.md#result-for-v01) has the
-rules and the full report. Lookups on aarch64 haven't been timed, and
-[two key patterns](https://github.com/lance0/slash/blob/main/docs/design.md#known-weak-patterns)
-spread worse there in simulation.
+rules and the full report. Lookups on aarch64 have only been timed synthetically in a Linux
+VM, not under the full protocol on physical hardware, and
+[one key pattern](https://github.com/lance0/slash/blob/main/docs/design.md#known-weak-patterns)
+spreads worse there in simulation.
 
 ## Documentation
 

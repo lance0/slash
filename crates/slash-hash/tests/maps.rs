@@ -104,3 +104,26 @@ fn colliding_keys_still_look_up() {
     assert!((0..4096).all(|i| map.get(&key(i)) == Some(&i)));
     assert!(!map.contains_key(&key(4096)));
 }
+
+/// 4,096 short IPv6 paths built to share one Fx digest, as in design section 4.
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn colliding_short_paths_still_look_up() {
+    let prefix = V6Prefix::new("d308:a385:886a:3f24::".parse().unwrap(), 64).unwrap();
+    let key = |i: u32| V6Path::new(prefix, i);
+    let digests = |hash: &dyn Fn(V6Path) -> u64| -> usize {
+        (0..4096)
+            .map(|i| hash(key(i)))
+            .collect::<HashSet<_>>()
+            .len()
+    };
+    assert_eq!(digests(&|key| FxBuildHasher.hash_one(key)), 1);
+    assert_eq!(
+        digests(&|key| BuildHasherDefault::<DefaultHasher>::default().hash_one(key)),
+        4096
+    );
+    let map: HashMap<V6Path, u32, FxBuildHasher> = (0..4096).map(|i| (key(i), i)).collect();
+    assert_eq!(map.len(), 4096);
+    assert!((0..4096).all(|i| map.get(&key(i)) == Some(&i)));
+    assert!(!map.contains_key(&key(4096)));
+}

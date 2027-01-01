@@ -19,9 +19,15 @@ def below (n : Nat) : Gen Nat := modifyGet fun g => randNat g 0 (n - 1)
 
 def hex (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
 
+def bswap64 (x : Nat) : Nat :=
+  let b i := (x / 256 ^ i) % 256
+  b 0 * 256 ^ 7 + b 1 * 256 ^ 6 + b 2 * 256 ^ 5 + b 3 * 256 ^ 4 +
+    b 4 * 256 ^ 3 + b 5 * 256 ^ 2 + b 6 * 256 + b 7
+
 def Keys.Write.show : Write → String
   | .u64 v => s!"u64:{hex v}"
   | .bytes v => s!"bytes:{hex v}"
+  | .short addr first => s!"bytes:{hex (addr * 2 ^ 64 + bswap64 first)}"
 
 /-- Random addresses, and the edges that random ones never hit. -/
 def genAddr (width : Nat) : Gen Nat := do
@@ -50,7 +56,7 @@ def answer (broken : String) (k : Key) : List Write :=
     | "low", .path .v6 p id => .path .v6 { p with addr := p.addr / 2 ^ 64 * 2 ^ 64 } id
     | _, k => k
   let tag := if broken = "family" then (k.tag + 1) / 2 else k.tag
-  head tag k.payload :: k.rest .whole
+  k.writesWith .whole tag
 
 def genCase (broken : String) : Gen String := do
   let f := if (← below 2) = 0 then Family.v4 else .v6

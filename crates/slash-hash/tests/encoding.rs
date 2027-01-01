@@ -46,6 +46,15 @@ enum Decoded {
     V6Path(Ipv6Addr, u8, u32),
 }
 
+/// A short IPv6 block: the top 64 address bits, then the first word little-endian.
+fn short_block(first: u64, addr: Ipv6Addr) -> Write {
+    let octets = addr.octets();
+    let mut block = [0u8; 16];
+    block[..8].copy_from_slice(&octets[..8]);
+    block[8..].copy_from_slice(&first.to_le_bytes());
+    Bytes(block)
+}
+
 /// Contract section 4, read backwards. Panics on any bit the table doesn't define.
 fn decode(writes: &[Write]) -> Decoded {
     let v4 = |body: u64| {
@@ -53,6 +62,21 @@ fn decode(writes: &[Write]) -> Decoded {
         (Ipv4Addr::from(addr), (body % 64) as u8)
     };
     let len = |body: u64| u8::try_from(body).expect("bits above the length");
+    if let [Bytes(block)] = writes {
+        let first = u64::from_le_bytes(block[8..].try_into().unwrap());
+        let body = first % (1 << 56);
+        let mut octets = [0u8; 16];
+        octets[..8].copy_from_slice(&block[..8]);
+        let addr = Ipv6Addr::from(octets);
+        return match first >> 56 {
+            4 if len(body) <= 64 => Decoded::V6Prefix(addr, len(body)),
+            6 if len(body % 256) <= 64 => {
+                let id = u32::try_from(body / 256).expect("bits above the path ID");
+                Decoded::V6Path(addr, len(body % 256), id)
+            }
+            _ => panic!("no such short block: {writes:x?}"),
+        };
+    }
     let Some(&Word(first)) = writes.first() else {
         panic!("no first word: {writes:x?}");
     };
@@ -61,9 +85,9 @@ fn decode(writes: &[Write]) -> Decoded {
         (1, []) => Decoded::V4Addr(Ipv4Addr::from(u32::try_from(body).unwrap())),
         (2, &[Bytes(addr)]) if body == 0 => Decoded::V6Addr(addr.into()),
         (3, []) => Decoded::V4Prefix(v4(body).0, v4(body).1),
-        (4, &[Bytes(addr)]) => Decoded::V6Prefix(addr.into(), len(body)),
+        (4, &[Bytes(addr)]) if len(body) > 64 => Decoded::V6Prefix(addr.into(), len(body)),
         (5, &[Word(id)]) => Decoded::V4Path(v4(body).0, v4(body).1, u32::try_from(id).unwrap()),
-        (6, &[Bytes(addr)]) => {
+        (6, &[Bytes(addr)]) if len(body % 256) > 64 => {
             let id = u32::try_from(body / 256).expect("bits above the path ID");
             Decoded::V6Path(addr.into(), len(body % 256), id)
         }
@@ -82,6 +106,7 @@ fn v6(addr: &str, len: u8) -> V6Prefix {
 #[test]
 fn contract_vectors() {
     let addr = |addr: &str| Bytes(addr.parse::<Ipv6Addr>().unwrap().octets());
+    let short = |first: u64, addr: &str| short_block(first, addr.parse().unwrap());
     let v4_addr = V4Addr::new(Ipv4Addr::new(192, 0, 2, 1));
     let v6_addr = V6Addr::new("2001:db8::1".parse().unwrap());
     assert_eq!(writes(v4_addr), [Word(0x01000000c0000201)]);
@@ -92,22 +117,20 @@ fn contract_vectors() {
 
     assert_eq!(writes(v4("0.0.0.0", 0)), [Word(0x0300000000000000)]);
     assert_eq!(writes(v4("192.0.2.0", 24)), [Word(0x0300003000008018)]);
-    assert_eq!(writes(v6("::", 0)), [Word(0x0400000000000000), addr("::")]);
+    assert_eq!(writes(v6("::", 0)), [short(0x0400000000000000, "::")]);
     let docs = v6("2001:db8::", 32);
-    assert_eq!(writes(docs), [Word(0x0400000000000020), addr("2001:db8::")]);
+    assert_eq!(writes(docs), [short(0x0400000000000020, "2001:db8::")]);
+    assert_eq!(
+        writes(v6("2001:db8::", 65)),
+        [Word(0x0400000000000041), addr("2001:db8::")]
+    );
 
     let v4_path = V4Path::new(v4("192.0.2.0", 24), 7);
     assert_eq!(writes(v4_path), [Word(0x0500003000008018), Word(7)]);
     let v6_path = V6Path::new(docs, 7);
-    assert_eq!(
-        writes(v6_path),
-        [Word(0x0600000000000720), addr("2001:db8::")]
-    );
+    assert_eq!(writes(v6_path), [short(0x0600000000000720, "2001:db8::")]);
     let v6_path = V6Path::new(docs, u32::MAX);
-    assert_eq!(
-        writes(v6_path),
-        [Word(0x060000ffffffff20), addr("2001:db8::")]
-    );
+    assert_eq!(writes(v6_path), [short(0x060000ffffffff20, "2001:db8::")]);
 }
 
 #[test]

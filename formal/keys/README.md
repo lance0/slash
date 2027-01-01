@@ -15,7 +15,7 @@ It needs [elan](https://github.com/leanprover/elan), Bash and the Rust toolchain
 - `prefix_free`: the writes of one key never start the writes of another.
 - `later_key_never_clashes`: a key added later under an unused tag can't clash with any of these.
 
-`untagged_would_clash` shows why the tag is there: without it, `::` and `::/0` would feed a hasher the same input.
+`untagged_would_clash` shows why the tag is there: without it, `0.0.0.0` and `0.0.0.0/0` would feed a hasher the same input.
 
 ## Replay
 
