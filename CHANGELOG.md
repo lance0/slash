@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- IPv4 addresses and path IDs are stored in native byte order internally, so `Hash` avoids byte swaps on little-endian targets. Hash words are unchanged.
+
 ## [0.1.0] - 2026-12-23
 
 The first release: checked, canonical IPv6 and IPv4 keys for hash maps.
