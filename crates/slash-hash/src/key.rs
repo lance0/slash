@@ -91,6 +91,8 @@ impl fmt::Display for V6Addr {
 /// assert_eq!(names[&V4Addr::new("192.0.2.1".parse()?)], "router");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+// Stored in native byte order so `Hash` reads the numeric address without a byte swap.
+// The byte order of the layout is not promised yet (contract section 2).
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct V4Addr([u8; 4]);
@@ -98,12 +100,12 @@ pub struct V4Addr([u8; 4]);
 impl V4Addr {
     /// Builds a key from an address.
     pub const fn new(addr: Ipv4Addr) -> Self {
-        Self(addr.octets())
+        Self(addr.to_bits().to_ne_bytes())
     }
 
     /// The address.
     pub const fn addr(self) -> Ipv4Addr {
-        Ipv4Addr::from_bits(u32::from_be_bytes(self.0))
+        Ipv4Addr::from_bits(u32::from_ne_bytes(self.0))
     }
 }
 
@@ -116,7 +118,7 @@ impl From<Ipv4Addr> for V4Addr {
 impl Hash for V4Addr {
     #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
-        state.write_u64(head(encode::V4_ADDR, u64::from(u32::from_be_bytes(self.0))));
+        state.write_u64(head(encode::V4_ADDR, u64::from(u32::from_ne_bytes(self.0))));
     }
 }
 
@@ -235,7 +237,7 @@ impl V4Prefix {
             return Err(PrefixError::LengthOutOfRange { len, max: 32 });
         }
         let mask = u32::MAX.unbounded_shl(32 - len as u32);
-        let addr = (addr.to_bits() & mask).to_be_bytes();
+        let addr = (addr.to_bits() & mask).to_ne_bytes();
         Ok(Self { addr, len })
     }
 
@@ -254,7 +256,7 @@ impl V4Prefix {
 
     /// The network address.
     pub const fn addr(self) -> Ipv4Addr {
-        Ipv4Addr::from_bits(u32::from_be_bytes(self.addr))
+        Ipv4Addr::from_bits(u32::from_ne_bytes(self.addr))
     }
 
     /// The prefix length.
@@ -266,7 +268,7 @@ impl V4Prefix {
 impl V4Prefix {
     /// The address and length, which take 38 bits.
     fn payload(self) -> u64 {
-        u64::from(u32::from_be_bytes(self.addr)) << 6 | u64::from(self.len)
+        u64::from(u32::from_ne_bytes(self.addr)) << 6 | u64::from(self.len)
     }
 }
 
@@ -312,7 +314,7 @@ impl V6Path {
     pub const fn new(prefix: V6Prefix, path_id: u32) -> Self {
         Self {
             prefix,
-            path_id: path_id.to_be_bytes(),
+            path_id: path_id.to_ne_bytes(),
         }
     }
 
@@ -323,7 +325,7 @@ impl V6Path {
 
     /// The path ID.
     pub const fn path_id(self) -> u32 {
-        u32::from_be_bytes(self.path_id)
+        u32::from_ne_bytes(self.path_id)
     }
 }
 
@@ -368,7 +370,7 @@ impl V4Path {
     pub const fn new(prefix: V4Prefix, path_id: u32) -> Self {
         Self {
             prefix,
-            path_id: path_id.to_be_bytes(),
+            path_id: path_id.to_ne_bytes(),
         }
     }
 
@@ -379,7 +381,7 @@ impl V4Path {
 
     /// The path ID.
     pub const fn path_id(self) -> u32 {
-        u32::from_be_bytes(self.path_id)
+        u32::from_ne_bytes(self.path_id)
     }
 }
 

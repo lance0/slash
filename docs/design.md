@@ -32,7 +32,7 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 **Packing lives in each key's `Hash` impl.** Most maps take a `BuildHasher` and can't call a special engine. An ordinary `Hash` impl works in all of them.
 
-**Keys are stored as bytes with alignment 1.** Read them with `from_be_bytes`, never through a pointer cast.
+**Keys are stored as bytes with alignment 1.** Read them with the matching `from_*_bytes`, never through a pointer cast. IPv4 addresses and path IDs are stored in native byte order so `Hash` needs no byte swap; IPv6 addresses stay in network order for the 16-byte write.
 
 **Layout is written down.** Rust doesn't fix the layout of a plain struct or enum, so a size assertion alone catches a change without preventing it. `#[repr(C)]` on the structs and `#[repr(u8)]` on the enums fix it. In the sketch, neither changed any size, and `Option<Prefix>` stayed at 18 bytes. The enum values are 4 and 6 from the start, because changing them later would break anyone who stored the bytes.
 
