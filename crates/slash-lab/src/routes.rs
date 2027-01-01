@@ -249,13 +249,20 @@ pub fn v4_networks(start: u32, len: u8, count: u32) -> impl Iterator<Item = V4Pr
 }
 
 /// Addresses built to share one Fx digest: the lower half cancels Fx's public constant.
-pub fn hostile() -> impl Iterator<Item = V6Addr> {
+pub fn hostile_addresses() -> impl Iterator<Item = V6Addr> {
     let network = 0x2001_0db8_0000_0000;
     (0..4096).map(move |i| {
         V6Addr::new(Ipv6Addr::from_bits(
             (network + i) << 64 | 0x4473_7003_2e8a_1913,
         ))
     })
+}
+
+/// Short IPv6 paths built to share one Fx digest: the top 64 address bits cancel the constant.
+pub fn hostile_paths() -> impl Iterator<Item = V6Path> {
+    let first = 0xd308_a385_886a_3f24_u128 << 64;
+    let prefix = V6Prefix::new(Ipv6Addr::from_bits(first), 64).expect("a /64 prefix");
+    (0..4096).map(move |id| V6Path::new(prefix, id))
 }
 
 fn v6(addr: u128, len: u8) -> V6Prefix {
