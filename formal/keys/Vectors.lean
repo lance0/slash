@@ -29,6 +29,7 @@ def Keys.Write.show : Write → String
   | .u32 v => s!"u32:{hex v}"
   | .bytes v => s!"bytes:{hex v}"
   | .short addr first => s!"bytes:{hex (addr * 2 ^ 64 + bswap64 first)}"
+  | .long first addr => s!"long:{hex (bswap64 first * 2 ^ 128 + addr)}"
 
 /-- Random addresses, and the edges that random ones never hit. -/
 def genAddr (width : Nat) : Gen Nat := do
@@ -57,7 +58,7 @@ def answer (broken : String) (k : Key) : List Write :=
     | "low", .path .v6 p id => .path .v6 { p with addr := p.addr / 2 ^ 64 * 2 ^ 64 } id
     | _, k => k
   let tag := if broken = "family" then (k.tag + 1) / 2 else k.tag
-  k.writesWith .whole tag
+  k.writesWith tag
 
 def genCase (broken : String) : Gen String := do
   let f := if (← below 2) = 0 then Family.v4 else .v6

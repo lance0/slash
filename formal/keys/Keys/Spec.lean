@@ -13,6 +13,8 @@ inductive Write where
   | bytes (value : Nat)
   /-- A short IPv6 block: the top 64 address bits, then a word little-endian. -/
   | short (addr first : Nat)
+  /-- A long IPv6 block: the first word little-endian, then the 16 address octets. -/
+  | long (first addr : Nat)
   deriving DecidableEq, Repr
 
 inductive Family where
@@ -72,25 +74,21 @@ def Key.payload : Key → Nat
   | .pfx .v6 p => p.len
   | .path .v6 p id => id * 256 + p.len
 
-/-- How an IPv6 address reaches the hasher. The proofs need only these two
-properties, so changing the encoding does not touch them. -/
-structure Mix where
-  writes : Nat → List Write
-  length_eq : ∀ a b, (writes a).length = (writes b).length
-  injective : ∀ a b, a < 2 ^ 128 → b < 2 ^ 128 → writes a = writes b → a = b
-
-/-- What follows the first word. -/
-def Key.rest (m : Mix) : Key → List Write
-  | .addr .v4 _ | .pfx .v4 _ => []
-  | .path .v4 _ id => [.u32 id]
-  | .addr .v6 a => m.writes a
-  | .pfx .v6 p | .path .v6 p _ => m.writes p.addr
-
+/-- The first word as a write. -/
 def head (tag payload : Nat) : Write := .u64 (tag * 2 ^ 56 + payload)
 
-/-- A short IPv6 prefix or path: the top 64 address bits, then the first word. -/
+/-- A short IPv6 prefix or path: the top 64 address bits, then the first word little-endian. -/
 def shortBlock (tag payload addr : Nat) : Write :=
   .short (addr / 2 ^ 64) (tag * 2 ^ 56 + payload)
+
+/-- A long IPv6 key: the first word little-endian, then the 16 address octets. -/
+def longBlock (tag payload addr : Nat) : Write :=
+  .long (tag * 2 ^ 56 + payload) addr
+
+/-- What follows the first word of a v4 key. -/
+def Key.rest : Key → List Write
+  | .path .v4 _ id => [.u32 id]
+  | _ => []
 
 /-- Whether a key writes one short IPv6 block. -/
 def Key.isShort : Key → Bool
@@ -98,45 +96,36 @@ def Key.isShort : Key → Bool
   | .path .v6 p _ => p.len ≤ 64
   | _ => false
 
+/-- Whether a key is an IPv4 path, the only key that writes two items. -/
+def Key.isV4Path : Key → Bool
+  | .path .v4 _ _ => true
+  | _ => false
+
+/-- Whether a key belongs to the IPv6 family. -/
+def Key.isV6 : Key → Bool
+  | .addr .v6 _ | .pfx .v6 _ | .path .v6 _ _ => true
+  | _ => false
+
+/-- Whether a key writes one long IPv6 block. -/
+def Key.isLong : Key → Bool
+  | .addr .v6 _ => true
+  | .pfx .v6 p => decide (64 < p.len)
+  | .path .v6 p _ => decide (64 < p.len)
+  | _ => false
+
 /-- The writes of a key, with the tag exposed for the broken-family replay. -/
-def Key.writesWith (m : Mix) (tag : Nat) : Key → List Write
+def Key.writesWith (tag : Nat) : Key → List Write
   | .pfx .v6 p =>
       if p.len ≤ 64 then [shortBlock tag p.len p.addr]
-      else head tag p.len :: m.writes p.addr
+      else [longBlock tag p.len p.addr]
   | .path .v6 p id =>
       let payload := id * 256 + p.len
       if p.len ≤ 64 then [shortBlock tag payload p.addr]
-      else head tag payload :: m.writes p.addr
-  | k => head tag k.payload :: k.rest m
+      else [longBlock tag payload p.addr]
+  | .addr .v6 a => [longBlock tag 0 a]
+  | k => head tag k.payload :: k.rest
 
-def Key.writes (m : Mix) (k : Key) : List Write :=
-  k.writesWith m k.tag
-
-/-- The address as one 16-byte write. -/
-def Mix.whole : Mix where
-  writes a := [.bytes a]
-  length_eq _ _ := rfl
-  injective _ _ _ _ h := by simpa using h
-
-def fold (w : Nat) : Nat := w ^^^ (w >>> 32)
-
-theorem fold_fold {w : Nat} (h : w < 2 ^ 64) : fold (fold w) = w := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  have high : w.testBit (32 + (32 + i)) = false :=
-    Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (by omega)))
-  simp only [fold, Nat.testBit_xor, Nat.testBit_shiftRight, high]
-  cases w.testBit i <;> cases w.testBit (32 + i) <;> rfl
-
-/-- The address as two folded halves. -/
-def Mix.halves : Mix where
-  writes a := [.u64 (fold (a / 2 ^ 64)), .u64 (fold (a % 2 ^ 64))]
-  length_eq _ _ := rfl
-  injective a b ha hb h := by
-    simp only [List.cons.injEq, Write.u64.injEq, and_true] at h
-    have hi := congrArg fold h.1
-    have lo := congrArg fold h.2
-    rw [fold_fold (by omega), fold_fold (by omega)] at hi lo
-    omega
+def Key.writes (k : Key) : List Write :=
+  k.writesWith k.tag
 
 end Keys

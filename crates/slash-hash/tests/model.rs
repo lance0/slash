@@ -9,11 +9,33 @@ use slash_hash::{V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix};
 #[derive(Default)]
 struct Writes(Vec<String>);
 
+/// Big-endian hex of a byte block, without leading zeros, the way Lean's `hex` prints it.
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    for &byte in bytes {
+        if out.is_empty() {
+            if byte == 0 {
+                continue;
+            }
+            out.push_str(&format!("{byte:x}"));
+        } else {
+            out.push_str(&format!("{byte:02x}"));
+        }
+    }
+    if out.is_empty() {
+        out.push('0');
+    }
+    out
+}
+
 impl Hasher for Writes {
     fn write(&mut self, bytes: &[u8]) {
-        let bytes = bytes.try_into().expect("a 16-byte write");
-        self.0
-            .push(format!("bytes:{:x}", u128::from_be_bytes(bytes)));
+        let label = match bytes.len() {
+            16 => "bytes",
+            24 => "long",
+            _ => panic!("a 16- or 24-byte write"),
+        };
+        self.0.push(format!("{label}:{}", hex(bytes)));
     }
     fn write_u64(&mut self, word: u64) {
         self.0.push(format!("u64:{word:x}"));

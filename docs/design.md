@@ -36,7 +36,7 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 **Layout is written down.** Rust doesn't fix the layout of a plain struct or enum, so a size assertion alone catches a change without preventing it. `#[repr(C)]` on the structs and `#[repr(u8)]` on the enums fix it. In the sketch, neither changed any size, and `Option<Prefix>` stayed at 18 bytes. The enum values are 4 and 6 from the start, because changing them later would break anyone who stored the bytes.
 
-**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4. In a short IPv6 block the word is stored little-endian inside the 16-octet write: the first 8 octets stay the top of the address, and the low 64 bits, which are zero for a prefix of length 64 or less, hold the word.
+**The tag goes in the first word.** One key's words can then never be the start of a different key's words, which is what the `Hash` contract asks for. It costs no extra word for IPv4. In a short IPv6 block the word is stored little-endian inside the 16-octet write: the first 8 octets stay the top of the address, and the low 64 bits, which are zero for a prefix of length 64 or less, hold the word. In a long IPv6 block the word is stored little-endian first, followed by all 16 address octets.
 
 **The IPv6 address is one 16-byte write, and this is for Fx.** The reasoning holds for rustc-hash 2.1.1 and later 2.1 releases on 64-bit targets.
 
@@ -47,7 +47,9 @@ Random digests would start in about 3,223 slots. With the standard library's def
 
 The first version copied the high half of each word down with `w ^ (w >> 32)`. That failed 218 of 2,172 regular runs, with lengths from 17 to 128 and steps from 1 to 256, and every sequential `/24` run among them. The 16-byte write failed none. Those runs used control groups of 16. Section 4 has the results for groups of 8.
 
-**A short prefix writes that block alone.** For a prefix of length 64 or less, the low 64 bits of the address are zero. `V6Prefix` and `V6Path` put the first word in that space (little-endian) and write the 16-octet block once, with no separate `write_u64`. Fx still folds the block as bytes, so sequential runs and path-ID runs keep their spread; the key spends one hasher write instead of two and two multiplies instead of three. Longer prefixes and `V6Addr` keep the first word followed by the 16-byte address write.
+**A short prefix writes that block alone.** For a prefix of length 64 or less, the low 64 bits of the address are zero. `V6Prefix` and `V6Path` put the first word in that space (little-endian) and write the 16-octet block once, with no separate `write_u64`. Fx still folds the block as bytes, so sequential runs and path-ID runs keep their spread; the key spends one hasher write instead of two and two multiplies instead of three.
+
+**Longer IPv6 keys write one block too.** `V6Addr`, and `V6Prefix` or `V6Path` with length above 64, write a 24-octet block: the first word little-endian, then the 16 address octets. On little-endian machines the bytes match a first word followed by the address, so SipHash digests stay the same and SipHash takes one write instead of two. Fx folds the whole block as bytes, so its words change and the extra multiply on the critical path costs Fx lookups; this trades Fx time on these keys for the standard hasher's time.
 
 It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x hashes bytes in another way, so nothing here is claimed for it. On 32-bit targets Fx multiplies and finishes differently, so nothing is claimed for them either. The keys still work in both.
 
@@ -57,7 +59,7 @@ It also reads the stored bytes as they are, with no byte swaps. rustc-hash 1.x h
 
 ## 3. Correctness tests
 
-- **Round trip.** Capture the writes with a test `Hasher` that accepts only `write_u64`, `write_u32` and 16-byte writes, and panics on any other. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
+- **Round trip.** Capture the writes with a test `Hasher` that accepts only `write_u64`, `write_u32` and 16- or 24-byte writes, and panics on any other. Decode them with a separate decoder written from contract section 4. Cover every length, both families, all-zero and all-one addresses, and path IDs 0, 1 and `u32::MAX`.
 - **Vectors.** Every row of the contract's table.
 - **Construction.** Lengths 33 and 129 fail. `new` clears host bits, and doing it twice changes nothing. `strict` accepts exactly the addresses that `new` leaves unchanged.
 - **Enums.** `Prefix::V6(p)` and `p` write the same words. The same holds for `Addr`, `Path` and IPv4.
@@ -122,7 +124,7 @@ The lab no longer marks either pattern as known.
 
 These have no spread limit, because Fx will fail them. They keep the security section honest.
 
-- **Built to collide, full addresses.** Fx combines the last 8 octets with a public constant before it multiplies. When they cancel, the product is zero and the other half is lost. So every `V6Addr` whose lower half is `4473:7003:2e8a:1913` shares one digest, whatever its network is. **Test:** 4,096 of them share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
+- **Built to collide, long IPv6 keys.** Fx folds a 24-octet IPv6 block through two mixes. The final mix's first operand is Fx's second constant xor the top 64 address bits read little-endian. When those bits are `4473:7003:2e8a:1913`, the operand is zero and the product loses the rest of the key, including the first word and the lower half. So every `V6Addr`, and every `V6Prefix` or `V6Path` longer than 64, whose top half is `4473:7003:2e8a:1913` shares one digest under Fx, whatever its lower half and payload are. **Test:** 4,096 `V6Addr` values with that top half and different lower halves share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
 - **Built to collide, short IPv6 keys.** A `/64` `V6Prefix` or `V6Path` starts with the full top 64 address bits. When those bits are `d308:a385:886a:3f24`, they cancel Fx's first constant, the product is zero, and the second half, including the path ID, is lost. **Test:** 4,096 short `V6Path` values under that `/64` share one digest under Fx, the map still answers every lookup correctly, and `DefaultHasher` gives 4,096 different digests.
 
 Fx has no seed, so other collisions can be built too. These are the easiest to write down.

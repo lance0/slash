@@ -248,12 +248,12 @@ pub fn v4_networks(start: u32, len: u8, count: u32) -> impl Iterator<Item = V4Pr
     (0..count).map(move |i| v4(first.wrapping_add(i) << host_bits, len))
 }
 
-/// Addresses built to share one Fx digest: the lower half cancels Fx's public constant.
+/// Long IPv6 keys built to share one Fx digest: the upper half cancels Fx's public constant.
 pub fn hostile_addresses() -> impl Iterator<Item = V6Addr> {
-    let network = 0x2001_0db8_0000_0000;
+    let network = 0x2001_0db8_0000_0000_u128;
     (0..4096).map(move |i| {
         V6Addr::new(Ipv6Addr::from_bits(
-            (network + i) << 64 | 0x4473_7003_2e8a_1913,
+            0x4473_7003_2e8a_1913 << 64 | (network + i),
         ))
     })
 }

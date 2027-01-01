@@ -17,12 +17,16 @@ pub(crate) fn head(tag: u8, payload: u64) -> u64 {
     u64::from(tag) << 56 | payload
 }
 
-/// Writes the first word, then the address in one piece. Fx mixes 16 bytes far better than
-/// two words: see design section 2.
+/// Writes the first word and the address as one 24-octet block: the first word in
+/// little-endian order, then the 16 address octets in network order. The byte stream matches
+/// a word followed by an address on little-endian machines, while SipHash handles one write
+/// instead of two. Fx still folds the block as bytes: see design section 2.
 #[inline]
 pub(crate) fn write_v6<H: Hasher>(state: &mut H, first: u64, addr: &[u8; 16]) {
-    state.write_u64(first);
-    state.write(addr);
+    let mut block = [0u8; 24];
+    block[..8].copy_from_slice(&first.to_le_bytes());
+    block[8..].copy_from_slice(addr);
+    state.write(&block);
 }
 
 /// Keeps the long IPv6 arm from being if-converted into the short one. On aarch64, LLVM

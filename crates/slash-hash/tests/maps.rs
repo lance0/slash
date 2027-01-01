@@ -84,7 +84,7 @@ fn colliding_keys_still_look_up() {
     let key = |i: u64| {
         let network = 0x2001_0db8_0000_0000 + i;
         V6Addr::new(Ipv6Addr::from(
-            u128::from(network) << 64 | 0x4473_7003_2e8a_1913,
+            0x4473_7003_2e8a_1913 << 64 | u128::from(network),
         ))
     };
     let digests = |hash: &dyn Fn(V6Addr) -> u64| -> usize {

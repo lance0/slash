@@ -10,26 +10,34 @@ use slash_hash::{Path, V4Addr, V4Path, V4Prefix, V6Addr, V6Path, V6Prefix};
 /// The writes of one key in fixed storage, each with its size.
 #[derive(Default, PartialEq)]
 struct Writes {
-    seen: [(usize, u128); 3],
+    seen: [(usize, u128, u128); 3],
     count: usize,
 }
 
 impl Writes {
-    fn push(&mut self, size: usize, value: u128) {
-        self.seen[self.count] = (size, value);
+    fn push(&mut self, size: usize, value: u128, extra: u128) {
+        self.seen[self.count] = (size, value, extra);
         self.count += 1;
     }
 }
 
 impl Hasher for Writes {
     fn write(&mut self, bytes: &[u8]) {
-        self.push(16, u128::from_be_bytes(bytes.try_into().unwrap()));
+        match bytes.len() {
+            16 => self.push(16, u128::from_be_bytes(bytes.try_into().unwrap()), 0),
+            24 => {
+                let first = u64::from_le_bytes(bytes[..8].try_into().unwrap());
+                let addr = u128::from_be_bytes(bytes[8..].try_into().unwrap());
+                self.push(24, addr, first.into());
+            }
+            _ => unreachable!("a 16- or 24-byte write"),
+        }
     }
     fn write_u64(&mut self, word: u64) {
-        self.push(8, word.into());
+        self.push(8, word.into(), 0);
     }
     fn write_u32(&mut self, word: u32) {
-        self.push(4, word.into());
+        self.push(4, word.into(), 0);
     }
     fn finish(&self) -> u64 {
         unreachable!()

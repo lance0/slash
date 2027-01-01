@@ -11,5 +11,3 @@ import Keys.Proofs
 #print axioms Keys.prefix_free
 #print axioms Keys.later_key_never_clashes
 #print axioms Keys.untagged_would_clash
-#print axioms Keys.Mix.whole
-#print axioms Keys.Mix.halves

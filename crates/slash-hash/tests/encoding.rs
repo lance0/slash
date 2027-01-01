@@ -11,8 +11,9 @@ enum Write {
     Word(u64),
     U32(u32),
     Bytes([u8; 16]),
+    Long([u8; 24]),
 }
-use Write::{Bytes, U32, Word};
+use Write::{Bytes, Long, U32, Word};
 
 /// Captures writes. Any that the contract doesn't name is a failure.
 #[derive(Default)]
@@ -26,8 +27,15 @@ impl Hasher for Writes {
         self.0.push(U32(word));
     }
     fn write(&mut self, bytes: &[u8]) {
-        self.0
-            .push(Bytes(bytes.try_into().expect("a 16-byte write")));
+        match bytes.len() {
+            16 => self
+                .0
+                .push(Bytes(bytes.try_into().expect("a 16-byte write"))),
+            24 => self
+                .0
+                .push(Long(bytes.try_into().expect("a 24-byte write"))),
+            _ => panic!("a 16- or 24-byte write"),
+        }
     }
     fn finish(&self) -> u64 {
         panic!("keys must not call finish");
@@ -59,6 +67,14 @@ fn short_block(first: u64, addr: Ipv6Addr) -> Write {
     Bytes(block)
 }
 
+/// A long IPv6 block: the first word little-endian, then the 16 address octets.
+fn long_block(first: u64, addr: Ipv6Addr) -> Write {
+    let mut block = [0u8; 24];
+    block[..8].copy_from_slice(&first.to_le_bytes());
+    block[8..].copy_from_slice(&addr.octets());
+    Long(block)
+}
+
 /// Contract section 4, read backwards. Panics on any bit the table doesn't define.
 fn decode(writes: &[Write]) -> Decoded {
     let v4 = |body: u64| {
@@ -81,20 +97,28 @@ fn decode(writes: &[Write]) -> Decoded {
             _ => panic!("no such short block: {writes:x?}"),
         };
     }
+    if let [Long(block)] = writes {
+        let first = u64::from_le_bytes(block[..8].try_into().unwrap());
+        let body = first % (1 << 56);
+        let addr = Ipv6Addr::from(<[u8; 16]>::try_from(&block[8..]).unwrap());
+        return match first >> 56 {
+            2 if body == 0 => Decoded::V6Addr(addr),
+            4 if len(body) > 64 => Decoded::V6Prefix(addr, len(body)),
+            6 if len(body % 256) > 64 => {
+                let id = u32::try_from(body / 256).expect("bits above the path ID");
+                Decoded::V6Path(addr, len(body % 256), id)
+            }
+            _ => panic!("no such long block: {writes:x?}"),
+        };
+    }
     let Some(&Word(first)) = writes.first() else {
         panic!("no first word: {writes:x?}");
     };
     let body = first % (1 << 56);
     match (first >> 56, &writes[1..]) {
         (1, []) => Decoded::V4Addr(Ipv4Addr::from(u32::try_from(body).unwrap())),
-        (2, &[Bytes(addr)]) if body == 0 => Decoded::V6Addr(addr.into()),
         (3, []) => Decoded::V4Prefix(v4(body).0, v4(body).1),
-        (4, &[Bytes(addr)]) if len(body) > 64 => Decoded::V6Prefix(addr.into(), len(body)),
         (5, &[U32(id)]) => Decoded::V4Path(v4(body).0, v4(body).1, id),
-        (6, &[Bytes(addr)]) if len(body % 256) > 64 => {
-            let id = u32::try_from(body / 256).expect("bits above the path ID");
-            Decoded::V6Path(addr.into(), len(body % 256), id)
-        }
         _ => panic!("no such tag and writes: {writes:x?}"),
     }
 }
@@ -109,15 +133,12 @@ fn v6(addr: &str, len: u8) -> V6Prefix {
 
 #[test]
 fn contract_vectors() {
-    let addr = |addr: &str| Bytes(addr.parse::<Ipv6Addr>().unwrap().octets());
+    let long = |first: u64, addr: &str| long_block(first, addr.parse().unwrap());
     let short = |first: u64, addr: &str| short_block(first, addr.parse().unwrap());
     let v4_addr = V4Addr::new(Ipv4Addr::new(192, 0, 2, 1));
     let v6_addr = V6Addr::new("2001:db8::1".parse().unwrap());
     assert_eq!(writes(v4_addr), [Word(0x01000000c0000201)]);
-    assert_eq!(
-        writes(v6_addr),
-        [Word(0x0200000000000000), addr("2001:db8::1")]
-    );
+    assert_eq!(writes(v6_addr), [long(0x0200000000000000, "2001:db8::1")]);
 
     assert_eq!(writes(v4("0.0.0.0", 0)), [Word(0x0300000000000000)]);
     assert_eq!(writes(v4("192.0.2.0", 24)), [Word(0x030000c000020018)]);
@@ -126,7 +147,7 @@ fn contract_vectors() {
     assert_eq!(writes(docs), [short(0x0400000000000020, "2001:db8::")]);
     assert_eq!(
         writes(v6("2001:db8::", 65)),
-        [Word(0x0400000000000041), addr("2001:db8::")]
+        [long(0x0400000000000041, "2001:db8::")]
     );
 
     let v4_path = V4Path::new(v4("192.0.2.0", 24), 7);
@@ -135,6 +156,11 @@ fn contract_vectors() {
     assert_eq!(writes(v6_path), [short(0x0600000000000720, "2001:db8::")]);
     let v6_path = V6Path::new(docs, u32::MAX);
     assert_eq!(writes(v6_path), [short(0x060000ffffffff20, "2001:db8::")]);
+    let long_prefix = v6("2001:db8::", 65);
+    assert_eq!(
+        writes(V6Path::new(long_prefix, 7)),
+        [long(0x0600000000000741, "2001:db8::")]
+    );
 }
 
 #[test]
